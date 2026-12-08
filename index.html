@@ -2,6 +2,9 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>サーキット走行会・一般営業 管制システム</title>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -172,7 +175,7 @@
 
   <!-- 4. 下部コントロールフッター（タブレットでも切れない固定バー） -->
   <footer class="safe-footer bg-black/60 backdrop-blur-md border-t border-white/15 px-3 pt-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
-    <div class="flex items-center gap-2 min-w-0 max-w-full md:max-w-[38%]">
+    <div class="flex items-center gap-2 min-w-0 max-w-full md:max-w-[36%]">
       <span class="px-2 py-0.5 rounded bg-white/10 text-[11px] font-black text-slate-300 shrink-0">NEXT</span>
       <span id="next-slot-info" class="text-xs md:text-base font-black text-white truncate">次の走行枠はありません</span>
     </div>
@@ -188,7 +191,7 @@
         <button onclick="shiftAllSlots(1)" class="bg-slate-800 hover:bg-slate-700 active:scale-95 px-2.5 py-1 rounded-lg text-xs font-black">+1分</button>
       </div>
       <button id="reset-shift-btn" onclick="resetSlotShifts()" class="bg-slate-800 hover:bg-slate-700 active:scale-95 px-2.5 py-1.5 rounded-xl text-xs font-black border border-white/20 text-slate-300 transition">↺ ずらしリセット</button>
-      <button onclick="syncFromGasNow(true)" class="bg-emerald-700 hover:bg-emerald-600 active:scale-95 px-2.5 py-1.5 rounded-xl text-xs font-black border border-emerald-400/40">🔄 即時同期</button>
+      <button id="footer-sync-btn" onclick="syncFromGasNow(true)" class="bg-emerald-700 hover:bg-emerald-600 active:scale-95 px-2.5 py-1.5 rounded-xl text-xs font-black border border-emerald-400/40">🔄 即時同期</button>
     </div>
   </footer>
 
@@ -336,7 +339,7 @@
             <div class="flex flex-col md:flex-row gap-2">
               <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/xxxxxx/exec" class="flex-1 bg-slate-950 border border-white/20 rounded-xl px-3 py-2 text-xs font-mono text-white" />
               <button onclick="syncFromGasNow(false)" class="bg-emerald-600 hover:bg-emerald-500 px-4 py-2 rounded-xl font-black text-xs shrink-0">🔄 今すぐ同期</button>
-              <button id="auto-sync-btn" onclick="toggleAutoSync()" class="bg-slate-800 hover:bg-slate-700 border border-white/20 px-4 py-2 rounded-xl font-black text-xs shrink-0">⏱️ 30秒自動同期: OFF</button>
+              <button id="auto-sync-btn" onclick="toggleAutoSync()" class="bg-amber-500 text-slate-950 px-4 py-2 rounded-xl font-black text-xs shrink-0">⏱️ 30秒自動同期: ON</button>
             </div>
             <div class="pt-2 space-y-1.5 border-t border-emerald-500/20">
               <label class="flex items-center gap-2 text-xs font-bold text-emerald-200 cursor-pointer">
@@ -392,7 +395,7 @@
       rules: 'kota_rc_rules_v8', cats: 'kota_rc_cats_v8',
       offset: 'kota_race_control_offset_ms', gasUrl: 'kota_race_control_gas_url',
       skipEmpty: 'kota_race_control_skip_empty', skipNonRun: 'kota_race_control_skip_nonrun',
-      mergeKart: 'kota_race_control_merge_kart',
+      mergeKart: 'kota_race_control_merge_kart', autoSync: 'kota_race_control_auto_sync',
       opMode: 'kota_race_control_op_mode', eventName: 'kota_race_control_event_name'
     };
 
@@ -401,6 +404,7 @@
     let categoryConfig = JSON.parse(JSON.stringify(DEFAULT_CATS));
     let timeOffsetMs = 0, isMuted = false, useChime = true;
     let skipEmptySlotsOnSync = true, skipNonRunningEventSlots = true, mergeConsecutiveKart = true;
+    let autoSyncEnabled = true; // デフォルトON
     let audioCtx = null, customAudioBlobs = {}, autoSyncTimer = null;
 
     // レンタルカート 7分タイマー（前半・後半）
@@ -614,6 +618,11 @@
       document.getElementById('sync-skip-nonrun-toggle').checked = skipNonRunningEventSlots;
       if (localStorage.getItem(K.mergeKart) !== null) mergeConsecutiveKart = localStorage.getItem(K.mergeKart) === 'true';
       document.getElementById('merge-kart-toggle').checked = mergeConsecutiveKart;
+
+      // 30秒自動同期：未保存時はデフォルトON
+      const savedAutoSync = localStorage.getItem(K.autoSync);
+      autoSyncEnabled = savedAutoSync === null ? true : (savedAutoSync === 'true');
+
       const savedMode = localStorage.getItem(K.opMode);
       if (savedMode === 'event' || savedMode === 'normal') operationMode = savedMode;
       updateModeButtonsUI();
@@ -622,6 +631,13 @@
       renderSlotList();
       updateRkPanelVisibilityUI();
       updateShiftResetButtonUI();
+      updateAutoSyncUI();
+
+      // URL登録済み かつ 自動同期ONなら起動時に即座に同期＆30秒タイマー開始
+      if (autoSyncEnabled && document.getElementById('gas-url-input').value.trim()) {
+        startAutoSync(true);
+      }
+
       setInterval(tick, 100);
       tick();
     });
@@ -1163,7 +1179,42 @@
       a.download = `race-schedule-${operationMode}-${new Date().toISOString().slice(0,10)}.json`; a.click();
     }
 
-    // ===== GAS通信・同期 =====
+    // ===== GAS通信・30秒自動同期（デフォルトON） =====
+    function updateAutoSyncUI() {
+      const btn = document.getElementById('auto-sync-btn');
+      const footerBtn = document.getElementById('footer-sync-btn');
+      if (btn) {
+        if (autoSyncEnabled) {
+          btn.textContent = autoSyncTimer ? '⏱️ 30秒自動同期: ON (稼働中)' : '⏱️ 30秒自動同期: ON (URL待機)';
+          btn.className = 'bg-amber-500 text-slate-950 px-4 py-2 rounded-xl font-black text-xs shrink-0';
+        } else {
+          btn.textContent = '⏱️ 30秒自動同期: OFF';
+          btn.className = 'bg-slate-800 hover:bg-slate-700 border border-white/20 px-4 py-2 rounded-xl font-black text-xs shrink-0';
+        }
+      }
+      if (footerBtn) {
+        footerBtn.textContent = (autoSyncEnabled && autoSyncTimer) ? '🔄 即時同期 (自動ON)' : '🔄 即時同期';
+      }
+    }
+    function startAutoSync(runImmediately = true) {
+      const url = document.getElementById('gas-url-input').value.trim();
+      if (autoSyncTimer) { clearInterval(autoSyncTimer); autoSyncTimer = null; }
+      if (!url) { updateAutoSyncUI(); return; }
+      if (runImmediately) syncFromGasNow(false);
+      autoSyncTimer = setInterval(() => syncFromGasNow(false), 30000);
+      updateAutoSyncUI();
+    }
+    function stopAutoSync() {
+      if (autoSyncTimer) { clearInterval(autoSyncTimer); autoSyncTimer = null; }
+      updateAutoSyncUI();
+    }
+    function toggleAutoSync() {
+      autoSyncEnabled = !autoSyncEnabled;
+      localStorage.setItem(K.autoSync, String(autoSyncEnabled));
+      if (autoSyncEnabled) startAutoSync(true);
+      else stopAutoSync();
+    }
+
     function fetchGasViaJsonp(url, modeParam, timeoutMs = 10000) {
       return new Promise((res, rej) => {
         const cb = 'kotaCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
@@ -1200,6 +1251,10 @@
       const url = document.getElementById('gas-url-input').value.trim(), msgEl = document.getElementById('sync-status-msg');
       if (!url) { if (fromHeader) { openModal('schedule-modal'); switchScheduleTab('sheet'); } if (msgEl) msgEl.textContent = '⚠️ GAS URLを入力してください。'; return; }
       localStorage.setItem(K.gasUrl, url);
+      if (autoSyncEnabled && !autoSyncTimer) {
+        autoSyncTimer = setInterval(() => syncFromGasNow(false), 30000);
+        updateAutoSyncUI();
+      }
       if (msgEl) msgEl.textContent = '同期中...';
       try {
         const d = await fetchGasDataRobust(url, operationMode);
@@ -1217,16 +1272,6 @@
         applyIncomingGasSlots(list, document.getElementById('sync-status-msg'), d.eventName);
         switchScheduleTab('list');
       } catch (e) { alert('JSON形式が正しくありません。'); }
-    }
-    function toggleAutoSync() {
-      const btn = document.getElementById('auto-sync-btn');
-      if (autoSyncTimer) {
-        clearInterval(autoSyncTimer); autoSyncTimer = null;
-        btn.textContent = '⏱️ 30秒自動同期: OFF'; btn.className = 'bg-slate-800 hover:bg-slate-700 border border-white/20 px-4 py-2 rounded-xl font-black text-xs shrink-0';
-      } else {
-        syncFromGasNow(false); autoSyncTimer = setInterval(() => syncFromGasNow(false), 30000);
-        btn.textContent = '⏱️ 30秒自動同期: ON (稼働中)'; btn.className = 'bg-amber-500 text-slate-950 px-4 py-2 rounded-xl font-black text-xs shrink-0';
-      }
     }
 
     // ===== 音声設定・時計・モーダル =====
@@ -1279,7 +1324,7 @@
     }
     function openModal(id) {
       if (id === 'voice-modal') renderVoiceConfigModal();
-      if (id === 'schedule-modal') { hideClearConfirm(); renderSlotList(); }
+      if (id === 'schedule-modal') { hideClearConfirm(); renderSlotList(); updateAutoSyncUI(); }
       const el = document.getElementById(id); el.classList.remove('hidden'); el.classList.add('flex');
     }
     function closeModal(id) { const el = document.getElementById(id); el.classList.add('hidden'); el.classList.remove('flex'); }
