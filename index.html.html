@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>サーキット走行会・一般営業 管制システム</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@700;900&family=Noto+Sans+JP:wght@500;700;900&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      height: 100vh;
+      height: 100dvh;
+      max-height: 100dvh;
+      margin: 0;
+      padding: 0;
+      font-family: 'Noto Sans JP', sans-serif;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+    .tabular-timer { font-family: 'JetBrains Mono', 'Inter', monospace; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; line-height: 1; }
+    .timer-size-normal { font-size: clamp(3.5rem, min(18vw, 26dvh), 15rem); }
+    .timer-size-compact { font-size: clamp(2.4rem, min(13vw, 15dvh), 9rem); }
+    .safe-footer { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+    @keyframes warnPulse { 0%, 100% { background-color: #7f1d1d; } 50% { background-color: #dc2626; } }
+    .bg-ending-pulse { animation: warnPulse 1.2s infinite ease-in-out; }
+    @keyframes rkFinishPulse { 0%, 100% { border-color: #f43f5e; background-color: rgba(159,18,57,0.75); } 50% { border-color: #fda4af; background-color: rgba(225,29,72,0.92); } }
+    .rk-finish-pulse { animation: rkFinishPulse 0.9s infinite ease-in-out; }
+  </style>
+</head>
+<body id="app-body" class="bg-slate-950 text-white w-screen flex flex-col justify-between transition-colors duration-500">
+
+  <!-- 1. 初回・音声ロック解除バー -->
+  <div id="unlock-banner" onclick="unlockSystem()" class="bg-amber-400 hover:bg-amber-300 text-slate-950 px-3 py-1.5 text-center font-black text-xs md:text-sm cursor-pointer flex items-center justify-center gap-2 shadow-lg z-50 shrink-0">
+    <span>⚠️ タップして管制システムを有効化（自動音声 ＆ スリープ防止 ON）</span>
+    <span class="bg-slate-950 text-amber-300 px-2.5 py-0.5 rounded-full text-xs font-bold">有効化</span>
+  </div>
+
+  <!-- 2. 上部ヘッダーバー -->
+  <header class="bg-black/40 backdrop-blur-md border-b border-white/15 px-3 py-1.5 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+    <div class="flex flex-wrap items-center gap-1.5">
+      <div class="flex items-center bg-slate-900/90 border border-white/20 rounded-xl p-0.5">
+        <button id="mode-btn-normal" onclick="switchOperationMode('normal')" class="px-2.5 py-1 rounded-lg text-xs font-black transition bg-emerald-600 text-white shadow">🏢 一般営業</button>
+        <button id="mode-btn-event" onclick="switchOperationMode('event')" class="px-2.5 py-1 rounded-lg text-xs font-black transition text-slate-400 hover:text-white">🏁 走行会</button>
+      </div>
+      <span id="phase-badge" class="px-2.5 py-1 rounded-md text-xs font-black tracking-wider bg-slate-700 text-white shadow">待機中</span>
+      <button id="mute-btn" onclick="toggleMute()" class="px-2.5 py-1 rounded-lg font-black text-xs flex items-center gap-1 border transition bg-emerald-600 hover:bg-emerald-500 border-emerald-400 text-white shadow">
+        <span id="mute-icon">🔊</span><span id="mute-label">音声ON</span>
+      </button>
+      <button id="rk-panel-toggle-btn" onclick="toggleRkPanel()" class="px-2.5 py-1 rounded-lg font-black text-xs flex items-center gap-1 border transition bg-slate-800 hover:bg-slate-700 border-amber-400/50 text-amber-300 shadow">
+        <span>🏎️ RK7分</span>
+      </button>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5">
+      <div class="bg-black/50 border border-white/15 rounded-lg px-2.5 py-1 flex items-center gap-1.5">
+        <span class="text-[10px] text-slate-400 font-bold">現在</span>
+        <span id="clock-display" class="tabular-timer text-base md:text-xl font-black text-white">00:00:00</span>
+        <span id="offset-badge" class="text-[10px] font-mono px-1 py-0.5 rounded bg-slate-800 text-amber-300">±0.0s</span>
+      </div>
+      <button onclick="openModal('clock-modal')" class="bg-slate-800 hover:bg-slate-700 border border-white/20 px-2 py-1 rounded-lg text-xs font-bold">⏱️ 時刻</button>
+      <button onclick="openModal('voice-modal')" class="bg-indigo-700 hover:bg-indigo-600 border border-indigo-400/40 px-2 py-1 rounded-lg text-xs font-bold">🎙️ 音声</button>
+      <button onclick="openModal('schedule-modal')" class="bg-sky-700 hover:bg-sky-600 border border-sky-400/40 px-2.5 py-1 rounded-lg text-xs font-bold">📋 枠設定/連携</button>
+    </div>
+  </header>
+
+  <!-- 3. メイン管制表示エリア -->
+  <main class="flex-1 flex flex-col justify-between px-3 py-1.5 md:px-6 md:py-2 overflow-hidden min-h-0 gap-1.5">
+    <!-- 走行会イベント名バナー -->
+    <div id="event-name-banner" class="hidden bg-gradient-to-r from-amber-500/25 via-amber-400/15 to-transparent border-l-4 border-amber-400 rounded-r-xl px-3 py-1 items-center justify-between shrink-0 shadow">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="bg-amber-400 text-slate-950 text-[10px] font-black px-2 py-0.5 rounded shrink-0">EVENT</span>
+        <span id="event-name-display" class="text-base md:text-2xl font-black text-amber-200 tracking-wide truncate">走行会</span>
+      </div>
+      <button onclick="openModal('schedule-modal'); switchScheduleTab('sheet');" class="text-xs text-amber-300/80 hover:text-amber-200 font-bold shrink-0 ml-2">編集/同期</button>
+    </div>
+
+    <!-- 現在の枠情報カード -->
+    <div class="bg-black/35 border border-white/15 rounded-2xl px-3 py-2 md:px-4 md:py-2.5 flex flex-col md:flex-row items-start md:items-center justify-between gap-2 shrink-0">
+      <div class="flex flex-col min-w-0">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span id="mode-indicator-label" class="text-[11px] text-emerald-300 font-black">【🏢 一般営業モード】現在の走行枠</span>
+          <span id="merged-slot-note" class="hidden px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[10px] font-black text-amber-200"></span>
+          <span id="shifted-badge" class="hidden px-2 py-0.5 rounded bg-rose-500/30 border border-rose-400/60 text-[10px] font-black text-rose-200">⏱️ 時刻ずらし中</span>
+        </div>
+        <div class="flex items-baseline gap-2.5 flex-wrap">
+          <span id="current-group" class="text-2xl md:text-4xl font-black tracking-tight text-white">枠未登録</span>
+          <span id="current-time-range" class="tabular-timer text-lg md:text-2xl font-bold text-amber-300">--:-- 〜 --:--</span>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 self-end md:self-center">
+        <div id="entry-metrics" class="hidden flex-wrap items-center gap-1.5 bg-black/40 border border-white/15 px-2.5 py-1 rounded-xl text-xs font-bold"></div>
+        <div class="flex flex-col items-end">
+          <span id="session-badge-title" class="text-[10px] text-slate-300 font-bold">走行種別 / 枠区分</span>
+          <span id="current-session-badge" class="px-3 py-0.5 rounded-xl text-lg md:text-3xl font-black bg-slate-800 border border-white/25 text-white shadow">---</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 中段：カウントダウン見出し ＆ 超特大タイマー -->
+    <div class="flex-1 flex flex-col items-center justify-center min-h-0 overflow-hidden">
+      <div id="countdown-heading" class="px-4 py-1 rounded-full bg-black/50 border border-white/20 text-sm md:text-2xl font-black tracking-wide text-amber-300 mb-1 text-center shadow">スケジュールを設定してください</div>
+      <div id="main-timer" class="tabular-timer timer-size-normal font-extrabold tracking-tighter text-white drop-shadow-[0_6px_24px_rgba(0,0,0,0.65)] transition-all duration-200">--:--</div>
+    </div>
+
+    <!-- レンタルカート専用：前半・後半 個別7分タイマーパネル -->
+    <section id="rk-timer-panel" class="hidden bg-slate-950/80 border border-amber-400/40 rounded-2xl p-2 shrink-0 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+        <div class="flex items-center gap-2">
+          <span class="bg-amber-400 text-slate-950 text-[10px] font-black px-2 py-0.5 rounded">RENTAL KART</span>
+          <span class="text-xs font-black text-amber-200">個別7分タイマー（スタート時に押下）</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="flex items-center gap-1 text-[11px] font-bold text-slate-200 cursor-pointer">
+            <input type="checkbox" id="rk-voice-toggle" onchange="rkVoiceEnabled = this.checked" class="w-3.5 h-3.5 accent-amber-400" checked>
+            <span>終了1分前・終了音声</span>
+          </label>
+          <button onclick="toggleRkPanel(false)" class="text-[11px] text-slate-300 hover:text-white font-bold px-2 py-0.5 rounded bg-white/10">閉じる</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+        <div id="rk-card-first" class="bg-slate-900/90 border-2 border-white/15 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2">
+          <div class="flex flex-col min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs md:text-sm font-black text-sky-300">前半 (7分)</span>
+              <span id="rk-count-first" class="hidden px-1.5 py-0.5 rounded-full bg-sky-900/80 border border-sky-400/40 text-[10px] font-black text-sky-200">0名</span>
+              <span id="rk-status-first" class="text-[10px] font-bold text-slate-400">待機中</span>
+            </div>
+            <div id="rk-display-first" class="tabular-timer text-2xl md:text-4xl font-black text-white">07:00</div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="rk-btn-first" onclick="toggleRkTimer('first')" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 px-3 py-2 rounded-xl font-black text-xs md:text-sm text-white shadow min-w-[92px]">▶ スタート</button>
+            <div class="flex flex-col gap-1">
+              <button onclick="resetRkTimer('first')" class="bg-slate-700 hover:bg-slate-600 px-2 py-0.5 rounded-lg text-[10px] font-black text-white">↺ 7分</button>
+              <div class="flex gap-1">
+                <button onclick="adjustRkTimer('first', -60)" class="bg-slate-800 hover:bg-slate-700 px-1.5 py-0.5 rounded text-[10px] font-bold">-1分</button>
+                <button onclick="adjustRkTimer('first', 60)" class="bg-slate-800 hover:bg-slate-700 px-1.5 py-0.5 rounded text-[10px] font-bold">+1分</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="rk-card-second" class="bg-slate-900/90 border-2 border-white/15 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2">
+          <div class="flex flex-col min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs md:text-sm font-black text-amber-300">後半 (7分)</span>
+              <span id="rk-count-second" class="hidden px-1.5 py-0.5 rounded-full bg-amber-900/80 border border-amber-400/40 text-[10px] font-black text-amber-200">0名</span>
+              <span id="rk-status-second" class="text-[10px] font-bold text-slate-400">待機中</span>
+            </div>
+            <div id="rk-display-second" class="tabular-timer text-2xl md:text-4xl font-black text-white">07:00</div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="rk-btn-second" onclick="toggleRkTimer('second')" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 px-3 py-2 rounded-xl font-black text-xs md:text-sm text-white shadow min-w-[92px]">▶ スタート</button>
+            <div class="flex flex-col gap-1">
+              <button onclick="resetRkTimer('second')" class="bg-slate-700 hover:bg-slate-600 px-2 py-0.5 rounded-lg text-[10px] font-black text-white">↺ 7分</button>
+              <div class="flex gap-1">
+                <button onclick="adjustRkTimer('second', -60)" class="bg-slate-800 hover:bg-slate-700 px-1.5 py-0.5 rounded text-[10px] font-bold">-1分</button>
+                <button onclick="adjustRkTimer('second', 60)" class="bg-slate-800 hover:bg-slate-700 px-1.5 py-0.5 rounded text-[10px] font-bold">+1分</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 進捗バー -->
+    <div class="relative w-full bg-black/40 h-2.5 md:h-3.5 rounded-full overflow-hidden border border-white/15 shrink-0">
+      <div id="progress-bar" class="bg-emerald-400 h-full w-0 transition-all duration-300"></div>
+      <div id="progress-ticks" class="absolute inset-0 pointer-events-none"></div>
+    </div>
+  </main>
+
+  <!-- 4. 下部コントロールフッター（タブレットでも切れない固定バー） -->
+  <footer class="safe-footer bg-black/60 backdrop-blur-md border-t border-white/15 px-3 pt-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <div class="flex items-center gap-2 min-w-0 max-w-full md:max-w-[38%]">
+      <span class="px-2 py-0.5 rounded bg-white/10 text-[11px] font-black text-slate-300 shrink-0">NEXT</span>
+      <span id="next-slot-info" class="text-xs md:text-base font-black text-white truncate">次の走行枠はありません</span>
+    </div>
+    <div class="flex flex-wrap items-center gap-1.5">
+      <div class="flex items-center bg-slate-900/90 border border-white/15 rounded-xl p-1 gap-1">
+        <span class="text-[11px] font-bold text-sky-300 px-1.5">この枠</span>
+        <button onclick="shiftCurrentSlot(-1)" class="bg-slate-800 hover:bg-slate-700 active:scale-95 px-2.5 py-1 rounded-lg text-xs font-black">-1分</button>
+        <button onclick="shiftCurrentSlot(1)" class="bg-slate-800 hover:bg-slate-700 active:scale-95 px-2.5 py-1 rounded-lg text-xs font-black">+1分</button>
+      </div>
+      <div class="flex items-center bg-slate-900/90 border border-white/15 rounded-xl p-1 gap-1">
+        <span class="text-[11px] font-bold text-amber-300 px-1.5">全体</span>
+        <button onclick="shiftAllSlots(-1)" class="bg-slate-800 hover:bg-slate-700 active:scale-95 px-2.5 py-1 rounded-lg text-xs font-black">-1分</button>
+        <button onclick="shiftAllSlots(1)" class="bg-slate-800 hover:bg-slate-700 active:scale-95 px-2.5 py-1 rounded-lg text-xs font-black">+1分</button>
+      </div>
+      <button id="reset-shift-btn" onclick="resetSlotShifts()" class="bg-slate-800 hover:bg-slate-700 active:scale-95 px-2.5 py-1.5 rounded-xl text-xs font-black border border-white/20 text-slate-300 transition">↺ ずらしリセット</button>
+      <button onclick="syncFromGasNow(true)" class="bg-emerald-700 hover:bg-emerald-600 active:scale-95 px-2.5 py-1.5 rounded-xl text-xs font-black border border-emerald-400/40">🔄 即時同期</button>
+    </div>
+  </footer>
+
+  <!-- モーダル1: 時刻合わせ -->
+  <div id="clock-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-white/20 rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <h2 class="text-lg font-black">⏱️ マスター時計 同期・オフセット調整</h2>
+        <button onclick="closeModal('clock-modal')" class="text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <div class="bg-black/50 rounded-xl p-4 text-center space-y-1 border border-white/10">
+        <div class="text-xs text-slate-400">補正後の管制時刻</div>
+        <div id="modal-clock-display" class="tabular-timer text-4xl font-black text-emerald-400">00:00:00.0</div>
+        <div id="modal-offset-display" class="text-xs text-amber-300 font-mono">オフセット: 0.0 秒</div>
+      </div>
+      <div class="grid grid-cols-4 gap-2">
+        <button onclick="adjustOffset(-1000)" class="bg-slate-800 hover:bg-slate-700 py-2.5 rounded-xl font-black text-sm">-1.0秒</button>
+        <button onclick="adjustOffset(-100)" class="bg-slate-800 hover:bg-slate-700 py-2.5 rounded-xl font-black text-sm">-0.1秒</button>
+        <button onclick="adjustOffset(100)" class="bg-slate-800 hover:bg-slate-700 py-2.5 rounded-xl font-black text-sm">+0.1秒</button>
+        <button onclick="adjustOffset(1000)" class="bg-slate-800 hover:bg-slate-700 py-2.5 rounded-xl font-black text-sm">+1.0秒</button>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="syncZeroSeconds()" class="flex-1 bg-amber-500 hover:bg-amber-400 text-slate-950 py-2.5 rounded-xl font-black text-sm">🎯 時報「00秒」ジャスト同期</button>
+        <button onclick="resetOffset()" class="bg-slate-800 hover:bg-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm">リセット</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル2: 音声・セリフ・VOICEVOX設定 -->
+  <div id="voice-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-white/20 rounded-2xl max-w-4xl w-full max-h-[90dvh] flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between border-b border-white/10 px-5 py-3">
+        <h2 class="text-lg font-black">🎙️ 音声アナウンス仕様・枠種別呼称・VOICEVOX設定</h2>
+        <button onclick="closeModal('voice-modal')" class="text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-6 text-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-800/70 p-3 rounded-xl border border-white/10">
+          <label class="flex items-center gap-2 font-bold cursor-pointer">
+            <input type="checkbox" id="chime-toggle" onchange="useChime = this.checked" class="w-4 h-4 accent-emerald-500" checked>
+            <span>アナウンス前に予告チャイム音（ピンポン）を鳴らす</span>
+          </label>
+          <button onclick="resetVoiceConfigToDefault()" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-bold">初期値に戻す</button>
+        </div>
+        <div class="space-y-2">
+          <h3 class="font-black text-amber-300">① アナウンスのタイミング・セリフ・VOICEVOX音声ファイル</h3>
+          <div id="announcement-rules-list" class="space-y-2"></div>
+        </div>
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="font-black text-sky-300">② 枠種別の読み替え辞書 ＆ 終了アナウンス有無（持込カート優先）</h3>
+            <button onclick="addCategoryRow()" class="bg-sky-700 hover:bg-sky-600 px-3 py-1 rounded-lg text-xs font-bold">＋ 追加</button>
+          </div>
+          <div id="category-config-list" class="space-y-2"></div>
+        </div>
+      </div>
+      <div class="border-t border-white/10 px-5 py-3 flex justify-end">
+        <button onclick="saveVoiceAndCategoryConfig()" class="bg-emerald-600 hover:bg-emerald-500 px-5 py-2 rounded-xl font-black text-sm">設定を保存して閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル3: 枠設定 / 入出力 / スプレッドシート連携 -->
+  <div id="schedule-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-white/20 rounded-2xl max-w-5xl w-full max-h-[90dvh] flex flex-col shadow-2xl">
+      <div class="flex flex-wrap items-center justify-between border-b border-white/10 px-5 py-3 gap-2">
+        <h2 class="text-lg font-black">📋 スケジュール管理 ＆ スプレッドシート連携</h2>
+        <div class="flex items-center gap-2">
+          <div id="clear-confirm-box" class="hidden items-center gap-1 bg-rose-950 border border-rose-500 px-2.5 py-1 rounded-xl">
+            <span class="text-xs font-bold text-rose-200">全枠を削除しますか？</span>
+            <button onclick="executeClearAllSlots()" class="bg-rose-600 hover:bg-rose-500 px-2.5 py-1 rounded-lg text-xs font-black">はい、全削除</button>
+            <button onclick="hideClearConfirm()" class="bg-slate-700 hover:bg-slate-600 px-2 py-1 rounded-lg text-xs font-bold">キャンセル</button>
+          </div>
+          <button id="clear-all-btn" onclick="showClearConfirm()" class="bg-rose-700 hover:bg-rose-600 px-3 py-1.5 rounded-xl text-xs font-black border border-rose-400/40">🗑️ 一括削除</button>
+          <button onclick="closeModal('schedule-modal')" class="text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+        </div>
+      </div>
+
+      <div class="flex border-b border-white/10 px-5 pt-2 gap-2 bg-slate-950/40">
+        <button id="tab-btn-list" onclick="switchScheduleTab('list')" class="px-4 py-2 rounded-t-xl font-black text-xs md:text-sm bg-slate-800 text-white border-t border-x border-white/15">1. 枠一覧・編集</button>
+        <button id="tab-btn-io" onclick="switchScheduleTab('io')" class="px-4 py-2 rounded-t-xl font-black text-xs md:text-sm text-slate-400 hover:text-white">2. コピペ / CSV・JSON</button>
+        <button id="tab-btn-sheet" onclick="switchScheduleTab('sheet')" class="px-4 py-2 rounded-t-xl font-black text-xs md:text-sm text-emerald-400 hover:text-emerald-300">3. スプレッドシート連携</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto flex-1 space-y-4 text-sm">
+        <div id="sched-tab-list" class="space-y-3">
+          <div class="bg-amber-950/30 border border-amber-500/30 rounded-xl p-3 flex flex-wrap items-center gap-3">
+            <span class="text-xs font-black text-amber-300">🏁 走行会イベント名:</span>
+            <input type="text" id="event-name-input" oninput="setEventName(this.value)" placeholder="走行会シートのB1セルから自動取得されます" class="flex-1 bg-slate-950 border border-white/20 rounded-lg px-3 py-1.5 text-xs font-bold text-white" />
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs text-slate-400">連続結合されたカート枠は1行にまとまって表示されます。</span>
+            <button onclick="addEmptySlot()" class="bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-xl text-xs font-black">＋ 1件追加</button>
+          </div>
+          <div id="slot-list-container" class="space-y-1.5"></div>
+        </div>
+
+        <div id="sched-tab-io" class="hidden space-y-4">
+          <div class="bg-slate-800/60 border border-white/10 rounded-xl p-4 space-y-3">
+            <h3 class="font-black text-amber-300">📋 テキスト貼り付け（CSV / JSON両対応）</h3>
+            <textarea id="paste-textarea" rows="5" class="w-full bg-slate-950 border border-white/20 rounded-xl p-3 font-mono text-xs text-white" placeholder="A,1本目,09:30,09:42&#10;またはJSONテキストをそのまま貼り付け"></textarea>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="flex items-center gap-2 text-xs font-bold cursor-pointer text-emerald-300">
+                <input type="checkbox" id="paste-skip-empty" class="w-4 h-4 accent-emerald-500">
+                <span>「受付なし」および非走行枠を除外して取り込む</span>
+              </label>
+              <div class="flex gap-2">
+                <button onclick="importFromText('replace')" class="bg-emerald-600 hover:bg-emerald-500 px-4 py-2 rounded-xl font-black text-xs">上書き反映</button>
+                <button onclick="importFromText('append')" class="bg-sky-700 hover:bg-sky-600 px-4 py-2 rounded-xl font-bold text-xs">追加</button>
+              </div>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-slate-800/60 border border-white/10 rounded-xl p-4 space-y-3">
+              <h3 class="font-black text-sky-300">📂 ファイル読み込み</h3>
+              <input type="file" id="file-input" accept=".csv,.json,.txt" class="text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-700 file:text-white file:font-bold" />
+              <div class="flex gap-2">
+                <button onclick="importFromFile('replace')" class="bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-lg text-xs font-bold">上書き</button>
+                <button onclick="importFromFile('append')" class="bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg text-xs font-bold">追加</button>
+              </div>
+            </div>
+            <div class="bg-slate-800/60 border border-white/10 rounded-xl p-4 space-y-3">
+              <h3 class="font-black text-emerald-300">💾 ファイル保存</h3>
+              <div class="flex gap-2">
+                <button onclick="exportCSV()" class="bg-emerald-700 hover:bg-emerald-600 px-4 py-2 rounded-lg text-xs font-black">CSV保存</button>
+                <button onclick="exportJSON()" class="bg-indigo-700 hover:bg-indigo-600 px-4 py-2 rounded-lg text-xs font-black">JSON保存</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="sched-tab-sheet" class="hidden space-y-4">
+          <div class="bg-slate-800/80 border border-white/15 rounded-xl p-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="font-black text-white text-sm">🔄 読み取るシートのモード選択</h3>
+              <p class="text-xs text-slate-300">「一般営業」は総合シート（持込カート優先・連続カート枠結合）、「走行会」は走行会シートを取得します。</p>
+            </div>
+            <div class="flex items-center bg-slate-950 border border-white/20 rounded-xl p-1 gap-1">
+              <button id="modal-mode-normal" onclick="switchOperationMode('normal')" class="px-4 py-1.5 rounded-lg text-xs font-black bg-emerald-600 text-white">🏢 一般営業</button>
+              <button id="modal-mode-event" onclick="switchOperationMode('event')" class="px-4 py-1.5 rounded-lg text-xs font-black text-slate-400 hover:text-white">🏁 走行会</button>
+            </div>
+          </div>
+
+          <div class="bg-emerald-950/40 border border-emerald-500/30 rounded-xl p-4 space-y-3">
+            <h3 class="font-black text-emerald-300">🔗 スプレッドシート自動連携 (GAS Web App URL)</h3>
+            <div class="flex flex-col md:flex-row gap-2">
+              <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/xxxxxx/exec" class="flex-1 bg-slate-950 border border-white/20 rounded-xl px-3 py-2 text-xs font-mono text-white" />
+              <button onclick="syncFromGasNow(false)" class="bg-emerald-600 hover:bg-emerald-500 px-4 py-2 rounded-xl font-black text-xs shrink-0">🔄 今すぐ同期</button>
+              <button id="auto-sync-btn" onclick="toggleAutoSync()" class="bg-slate-800 hover:bg-slate-700 border border-white/20 px-4 py-2 rounded-xl font-black text-xs shrink-0">⏱️ 30秒自動同期: OFF</button>
+            </div>
+            <div class="pt-2 space-y-1.5 border-t border-emerald-500/20">
+              <label class="flex items-center gap-2 text-xs font-bold text-emerald-200 cursor-pointer">
+                <input type="checkbox" id="merge-kart-toggle" onchange="toggleMergeKartSetting(this.checked)" class="w-4 h-4 accent-emerald-400" checked>
+                <span>【一般営業時】連続するカート枠（持込カート・カート枠化）をインターバル込みで1つの長い枠に結合する</span>
+              </label>
+              <label class="flex items-center gap-2 text-xs font-bold text-amber-200 cursor-pointer">
+                <input type="checkbox" id="sync-skip-empty-toggle" onchange="toggleSkipEmptySetting(this.checked)" class="w-4 h-4 accent-amber-400" checked>
+                <span>【一般営業時】「受付なし」の枠を除外し、受付済みの枠のみ表示</span>
+              </label>
+              <label class="flex items-center gap-2 text-xs font-bold text-sky-200 cursor-pointer">
+                <input type="checkbox" id="sync-skip-nonrun-toggle" onchange="toggleSkipNonRunSetting(this.checked)" class="w-4 h-4 accent-sky-400" checked>
+                <span>【走行会時】「受付・開会式・説明・休憩・閉会式」等の非走行行を除外</span>
+              </label>
+              <div id="sync-status-msg" class="text-xs text-amber-300 font-bold pt-1"></div>
+            </div>
+          </div>
+
+          <div class="bg-slate-800/60 border border-white/10 rounded-xl p-4 space-y-2">
+            <h4 class="font-bold text-xs text-sky-300">💡 JSONデータを直接貼り付けて反映</h4>
+            <div class="flex gap-2">
+              <input type="text" id="direct-json-input" placeholder='{"ok":true,"slots":[...]} を貼り付け' class="flex-1 bg-slate-950 border border-white/20 rounded-lg px-3 py-1.5 text-xs font-mono text-white" />
+              <button onclick="applyDirectJsonInput()" class="bg-sky-600 hover:bg-sky-500 px-4 py-1.5 rounded-lg text-xs font-black shrink-0">直接反映</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_RULES = [
+      { id: 'before_start_1m', label: '走行開始1分前', anchor: 'start', offsetSec: -60,  template: '{種別}枠走行開始1分前です', enabled: true },
+      { id: 'start',           label: '走行開始',      anchor: 'start', offsetSec: 0,    template: '{種別}枠走行開始です',     enabled: true },
+      { id: 'before_end_5m',   label: '走行終了5分前', anchor: 'end',   offsetSec: -300, template: '{種別}枠走行終了5分前です。', enabled: true },
+      { id: 'before_end_1m',   label: '走行終了1分前', anchor: 'end',   offsetSec: -60,  template: '{種別}枠走行終了1分前です', enabled: true },
+      { id: 'end',             label: '走行終了',      anchor: 'end',   offsetSec: 0,    template: '{種別}枠走行終了です',     enabled: true }
+    ];
+    const DEFAULT_CATS = [
+      { match: '4輪',           spoken: '4輪',      mode: 'all' },
+      { match: '持込カート',    spoken: 'カート',   mode: 'all' },
+      { match: '持ち込みカート', spoken: 'カート',   mode: 'all' },
+      { match: 'カート',        spoken: 'カート',   mode: 'all' },
+      { match: 'レンタルカート', spoken: 'カート',   mode: 'start_only' },
+      { match: '貸切',          spoken: '貸切',     mode: 'all' },
+      { match: 'なんでも',      spoken: 'なんでも', mode: 'all' },
+      { match: 'MOSKIN',        spoken: 'モスキン', mode: 'all' },
+      { match: '受付なし',      spoken: '',         mode: 'mute' }
+    ];
+    const NON_RUN_KW = ['ゲート','入場','受付','開会','説明','ブリーフィング','準備','休憩','昼食','お昼','片付け','回収','閉会','表彰'];
+    const K = {
+      slots: 'kota_rc_slots_v9', rawSlots: 'kota_rc_raw_slots_v9',
+      rules: 'kota_rc_rules_v8', cats: 'kota_rc_cats_v8',
+      offset: 'kota_race_control_offset_ms', gasUrl: 'kota_race_control_gas_url',
+      skipEmpty: 'kota_race_control_skip_empty', skipNonRun: 'kota_race_control_skip_nonrun',
+      mergeKart: 'kota_race_control_merge_kart',
+      opMode: 'kota_race_control_op_mode', eventName: 'kota_race_control_event_name'
+    };
+
+    let rawSlots = [], slots = [], operationMode = 'normal', currentEventName = '';
+    let announcementRules = JSON.parse(JSON.stringify(DEFAULT_RULES));
+    let categoryConfig = JSON.parse(JSON.stringify(DEFAULT_CATS));
+    let timeOffsetMs = 0, isMuted = false, useChime = true;
+    let skipEmptySlotsOnSync = true, skipNonRunningEventSlots = true, mergeConsecutiveKart = true;
+    let audioCtx = null, customAudioBlobs = {}, autoSyncTimer = null;
+
+    // レンタルカート 7分タイマー（前半・後半）
+    const RK_DEFAULT_MS = 7 * 60 * 1000;
+    let rkPanelVisible = false, rkPanelManualOverride = null, lastAutoRkSlotKey = '', rkVoiceEnabled = true;
+    const rkTimers = {
+      first:  { label: '前半', remainingMs: RK_DEFAULT_MS, running: false, endAt: null, notified1m: false, notifiedEnd: false },
+      second: { label: '後半', remainingMs: RK_DEFAULT_MS, running: false, endAt: null, notified1m: false, notifiedEnd: false }
+    };
+
+    // IndexedDB (VOICEVOX音源)
+    function openVoiceDB() {
+      return new Promise((res, rej) => {
+        const req = indexedDB.open('KotaVoiceDB', 1);
+        req.onupgradeneeded = e => { if (!e.target.result.objectStoreNames.contains('voiceFiles')) e.target.result.createObjectStore('voiceFiles'); };
+        req.onsuccess = () => res(req.result);
+        req.onerror = () => rej(req.error);
+      });
+    }
+    async function loadAllVoicesFromDB() {
+      try {
+        const db = await openVoiceDB();
+        const store = db.transaction('voiceFiles', 'readonly').objectStore('voiceFiles');
+        announcementRules.forEach(r => { const g = store.get(r.id); g.onsuccess = () => { if (g.result) customAudioBlobs[r.id] = g.result; }; });
+      } catch (e) {}
+    }
+    async function saveVoiceToDB(id, blob) {
+      const db = await openVoiceDB();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('voiceFiles', 'readwrite');
+        tx.objectStore('voiceFiles').put(blob, id);
+        tx.oncomplete = () => { customAudioBlobs[id] = blob; res(); };
+        tx.onerror = () => rej(tx.error);
+      });
+    }
+    async function deleteVoiceFromDB(id) {
+      const db = await openVoiceDB();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('voiceFiles', 'readwrite');
+        tx.objectStore('voiceFiles').delete(id);
+        tx.oncomplete = () => { delete customAudioBlobs[id]; res(); };
+        tx.onerror = () => rej(tx.error);
+      });
+    }
+
+    // ===== 重複統合 ＆ 連続カート枠のインターバル込み自動結合 =====
+    function getSessionPriority(s) {
+      s = String(s || '').trim();
+      if (!s || s === '受付なし') return 0;
+      if (s.includes('持込')) return 100;
+      if (s.includes('4輪') || s.includes('なんでも') || s.includes('貸切') || s.includes('MOSKIN')) return 80;
+      if (s === 'カート') return 70;
+      if (s.includes('レンタル')) return 50;
+      return 60;
+    }
+    function timeStrToMin(ts) {
+      const [h = 0, m = 0] = String(ts || '00:00').split(':').map(v => parseInt(v, 10) || 0);
+      return h * 60 + m;
+    }
+    function mergeDuplicateSlots(list) {
+      if (!Array.isArray(list)) return [];
+      const map = new Map(), order = [];
+      list.forEach(item => {
+        if (!item || !item.start || !item.end) return;
+        const key = `${item.start}_${item.end}`;
+        if (!map.has(key)) { map.set(key, { ...item }); order.push(key); }
+        else {
+          const p = map.get(key);
+          if (getSessionPriority(item.session) > getSessionPriority(p.session)) p.session = item.session;
+          ['count','transponder','newEntry','rk1','rk2'].forEach(f => {
+            if (item[f] !== undefined) p[f] = Math.max(p[f] || 0, item[f] || 0);
+          });
+          if ((p.session === 'カート' || p.session.includes('レンタル')) && (p.count || 0) > 0) p.session = '持込カート';
+        }
+      });
+      return order.map(k => map.get(k));
+    }
+
+    function isKartMergeTarget(slot) {
+      const s = String(slot.session || '').trim();
+      return s === 'カート' || s.includes('持込');
+    }
+    function formatMergedGroupName(firstG, lastG) {
+      const f = String(firstG || '').trim(), l = String(lastG || '').trim();
+      if (!f || f === l) return f || l;
+      const mF = f.match(/^(午前|午後)(.+)$/), mL = l.match(/^(午前|午後)(.+)$/);
+      if (mF && mL && mF[1] === mL[1]) return `${mF[1]}${mF[2]}〜${mL[2]}`;
+      return `${f}〜${l}`;
+    }
+    function mergeConsecutiveKartSlots(list) {
+      if (!mergeConsecutiveKart || operationMode !== 'normal' || !Array.isArray(list) || list.length <= 1) return list;
+      const sorted = [...list].sort((a, b) => timeStrToMin(a.start) - timeStrToMin(b.start));
+      const result = [];
+
+      for (const item of sorted) {
+        const prev = result[result.length - 1];
+        if (prev && isKartMergeTarget(prev) && isKartMergeTarget(item)) {
+          const gap = timeStrToMin(item.start) - timeStrToMin(prev.end);
+          if (gap >= 0 && gap <= 15) {
+            if (!prev.mergedFrom) {
+              prev.mergedFrom = [{
+                group: prev.group, start: prev.start, end: prev.end, origStart: prev.start, origEnd: prev.end,
+                count: prev.count, transponder: prev.transponder, newEntry: prev.newEntry, rk1: prev.rk1, rk2: prev.rk2
+              }];
+            }
+            prev.mergedFrom.push({
+              group: item.group, start: item.start, end: item.end, origStart: item.start, origEnd: item.end,
+              count: item.count, transponder: item.transponder, newEntry: item.newEntry, rk1: item.rk1, rk2: item.rk2
+            });
+            prev.group = formatMergedGroupName(prev.mergedFrom[0].group, item.group);
+            prev.end = item.end;
+            if (String(item.session).includes('持込') || (item.count || 0) > 0) prev.session = '持込カート';
+            ['count','transponder','newEntry','rk1','rk2'].forEach(f => {
+              if (item[f] !== undefined) prev[f] = Math.max(prev[f] || 0, item[f] || 0);
+            });
+            continue;
+          }
+        }
+        result.push({ ...item });
+      }
+      return result;
+    }
+
+    function rebuildDisplaySlotsFromRaw(preserveExisting = true) {
+      const oldMap = preserveExisting
+        ? new Map(slots.map(s => [`${s.origStart || s.start}_${s.origEnd || s.end}`, s]))
+        : new Map();
+      const base = mergeDuplicateSlots(rawSlots);
+      const merged = mergeConsecutiveKartSlots(base);
+      slots = merged.map(inc => {
+        const key = `${inc.start}_${inc.end}`;
+        const prev = oldMap.get(key);
+        const keptShift = Boolean(prev && prev.manualShift);
+        const deltaMin = keptShift ? (timeStrToMin(prev.start) - timeStrToMin(inc.start)) : 0;
+        const nextMerged = inc.mergedFrom
+          ? inc.mergedFrom.map(sub => ({
+              ...sub,
+              origStart: sub.start,
+              origEnd: sub.end,
+              start: keptShift ? addMin(sub.start, deltaMin) : sub.start,
+              end:   keptShift ? addMin(sub.end, deltaMin)   : sub.end
+            }))
+          : undefined;
+        return {
+          ...inc,
+          origStart: inc.start,
+          origEnd: inc.end,
+          start: keptShift ? prev.start : inc.start,
+          end:   keptShift ? prev.end   : inc.end,
+          mergedFrom: nextMerged,
+          manualShift: keptShift,
+          notified: prev ? prev.notified : {}
+        };
+      });
+      recalcNotifiedFlags();
+      saveSlotsToStorage();
+      renderSlotList();
+      updateShiftResetButtonUI();
+      tick();
+    }
+
+    function normalizeIncomingSlotItem(inc) {
+      if (!inc) return null;
+      let start = String(inc.start || '').trim(), end = String(inc.end || '').trim();
+      if ((!start || !end) && inc.slot) {
+        const m = String(inc.slot).replace(/：/g, ':').match(/(\d{1,2}:\d{2})\s*[〜~\-－ー]\s*(\d{1,2}:\d{2})/);
+        if (m) { start = m[1]; end = m[2]; }
+      }
+      if (!start || !end) return null;
+      start = start.padStart(5, '0'); end = end.padStart(5, '0');
+      let group = String(inc.group || inc.name || '').trim();
+      let session = String(inc.session || inc.type || '').trim();
+      const count = inc.count !== undefined ? Number(inc.count) : undefined;
+      const rk1 = inc.rk1 !== undefined ? Number(inc.rk1) : undefined;
+      const rk2 = inc.rk2 !== undefined ? Number(inc.rk2) : undefined;
+
+      if (/^[①②③④⑤⑥⑦⑧⑨⑩\d]+$/.test(group) && operationMode === 'normal') {
+        group = ((parseInt(start.split(':')[0], 10) || 0) < 12 ? '午前' : '午後') + group;
+      }
+      if (!session) session = operationMode === 'event' ? '1本目' : '受付なし';
+      else if (/^\d+$/.test(session) && operationMode === 'event') session = `${session}本目`;
+
+      if (operationMode === 'normal') {
+        if (session === 'カート' || session.includes('レンタル')) {
+          if ((count || 0) > 0) session = '持込カート';
+          else if ((rk1 || 0) > 0 || (rk2 || 0) > 0) session = 'レンタルカート';
+        } else if (session === '受付なし' && ((rk1 || 0) > 0 || (rk2 || 0) > 0)) {
+          session = 'レンタルカート';
+        }
+      }
+      return {
+        group: group || '枠', session, start, end, origStart: start, origEnd: end, count, rk1, rk2,
+        transponder: inc.transponder !== undefined ? Number(inc.transponder) : undefined,
+        newEntry: inc.newEntry !== undefined ? Number(inc.newEntry) : undefined
+      };
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      try { const r = localStorage.getItem(K.rawSlots); if (r) rawSlots = JSON.parse(r) || []; } catch (e) {}
+      try { const s = localStorage.getItem(K.slots); if (s) slots = JSON.parse(s) || []; } catch (e) {}
+      try { const r = localStorage.getItem(K.rules); if (r) announcementRules = JSON.parse(r); } catch (e) {}
+      try { const c = localStorage.getItem(K.cats);  if (c) categoryConfig = JSON.parse(c); } catch (e) {}
+      if (localStorage.getItem(K.offset) !== null) timeOffsetMs = Number(localStorage.getItem(K.offset)) || 0;
+      if (localStorage.getItem(K.gasUrl)) document.getElementById('gas-url-input').value = localStorage.getItem(K.gasUrl);
+      if (localStorage.getItem(K.eventName) !== null) currentEventName = localStorage.getItem(K.eventName);
+      document.getElementById('event-name-input').value = currentEventName;
+      if (localStorage.getItem(K.skipEmpty) !== null) skipEmptySlotsOnSync = localStorage.getItem(K.skipEmpty) === 'true';
+      document.getElementById('sync-skip-empty-toggle').checked = skipEmptySlotsOnSync;
+      document.getElementById('paste-skip-empty').checked = skipEmptySlotsOnSync;
+      if (localStorage.getItem(K.skipNonRun) !== null) skipNonRunningEventSlots = localStorage.getItem(K.skipNonRun) === 'true';
+      document.getElementById('sync-skip-nonrun-toggle').checked = skipNonRunningEventSlots;
+      if (localStorage.getItem(K.mergeKart) !== null) mergeConsecutiveKart = localStorage.getItem(K.mergeKart) === 'true';
+      document.getElementById('merge-kart-toggle').checked = mergeConsecutiveKart;
+      const savedMode = localStorage.getItem(K.opMode);
+      if (savedMode === 'event' || savedMode === 'normal') operationMode = savedMode;
+      updateModeButtonsUI();
+      await loadAllVoicesFromDB();
+      recalcNotifiedFlags();
+      renderSlotList();
+      updateRkPanelVisibilityUI();
+      updateShiftResetButtonUI();
+      setInterval(tick, 100);
+      tick();
+    });
+
+    function setEventName(name) {
+      currentEventName = String(name || '').trim();
+      localStorage.setItem(K.eventName, currentEventName);
+      const el = document.getElementById('event-name-input');
+      if (el && el.value !== currentEventName) el.value = currentEventName;
+      updateModeButtonsUI();
+    }
+    function switchOperationMode(newMode) {
+      if (newMode !== 'normal' && newMode !== 'event') return;
+      const changed = operationMode !== newMode;
+      operationMode = newMode;
+      localStorage.setItem(K.opMode, operationMode);
+      updateModeButtonsUI();
+      tick();
+      if (changed && document.getElementById('gas-url-input').value.trim()) syncFromGasNow(true);
+    }
+    function updateModeButtonsUI() {
+      const isEv = operationMode === 'event';
+      document.getElementById('mode-btn-normal').className = isEv ? 'px-2.5 py-1 rounded-lg text-xs font-black text-slate-400 hover:text-white' : 'px-2.5 py-1 rounded-lg text-xs font-black bg-emerald-600 text-white shadow';
+      document.getElementById('mode-btn-event').className  = isEv ? 'px-2.5 py-1 rounded-lg text-xs font-black bg-amber-500 text-slate-950 shadow' : 'px-2.5 py-1 rounded-lg text-xs font-black text-slate-400 hover:text-white';
+      document.getElementById('modal-mode-normal').className = isEv ? 'px-4 py-1.5 rounded-lg text-xs font-black text-slate-400 hover:text-white' : 'px-4 py-1.5 rounded-lg text-xs font-black bg-emerald-600 text-white';
+      document.getElementById('modal-mode-event').className  = isEv ? 'px-4 py-1.5 rounded-lg text-xs font-black bg-amber-500 text-slate-950' : 'px-4 py-1.5 rounded-lg text-xs font-black text-slate-400 hover:text-white';
+      const banner = document.getElementById('event-name-banner');
+      banner.classList.toggle('hidden', !isEv);
+      banner.classList.toggle('flex', isEv);
+      document.getElementById('event-name-display').textContent = currentEventName || '走行会（イベント名未設定）';
+      const ind = document.getElementById('mode-indicator-label');
+      ind.textContent = isEv ? '【🏁 走行会モード】現在のグループ・走行枠' : '【🏢 一般営業モード】現在の走行枠';
+      ind.className = isEv ? 'text-[11px] text-amber-300 font-black' : 'text-[11px] text-emerald-300 font-black';
+      document.getElementById('session-badge-title').textContent = isEv ? '本数 / 枠区分' : '走行種別 / 枠区分';
+      document.getElementById('rk-panel-toggle-btn').classList.toggle('hidden', isEv);
+      if (isEv) { rkPanelVisible = false; updateRkPanelVisibilityUI(); }
+    }
+
+    // ===== レンタルカート 7分タイマー制御 =====
+    function toggleRkPanel(force) {
+      rkPanelVisible = typeof force === 'boolean' ? force : !rkPanelVisible;
+      rkPanelManualOverride = rkPanelVisible;
+      updateRkPanelVisibilityUI();
+    }
+    function updateRkPanelVisibilityUI() {
+      const show = rkPanelVisible && operationMode === 'normal';
+      document.getElementById('rk-timer-panel').classList.toggle('hidden', !show);
+      const mt = document.getElementById('main-timer');
+      mt.classList.toggle('timer-size-compact', show);
+      mt.classList.toggle('timer-size-normal', !show);
+      document.getElementById('rk-panel-toggle-btn').className = show
+        ? 'px-2.5 py-1 rounded-lg font-black text-xs flex items-center gap-1 border bg-amber-500 text-slate-950 border-amber-300 shadow'
+        : 'px-2.5 py-1 rounded-lg font-black text-xs flex items-center gap-1 border bg-slate-800 hover:bg-slate-700 border-amber-400/50 text-amber-300 shadow';
+    }
+    function toggleRkTimer(half) {
+      const t = rkTimers[half]; if (!t) return;
+      if (t.running) {
+        t.remainingMs = Math.max(0, t.endAt - Date.now()); t.running = false; t.endAt = null;
+      } else {
+        if (t.remainingMs <= 0) { t.remainingMs = RK_DEFAULT_MS; t.notified1m = false; t.notifiedEnd = false; }
+        t.endAt = Date.now() + t.remainingMs; t.running = true;
+      }
+      updateRkTimersUI();
+    }
+    function resetRkTimer(half) {
+      const t = rkTimers[half]; if (!t) return;
+      t.running = false; t.endAt = null; t.remainingMs = RK_DEFAULT_MS; t.notified1m = false; t.notifiedEnd = false;
+      updateRkTimersUI();
+    }
+    function adjustRkTimer(half, deltaSec) {
+      const t = rkTimers[half]; if (!t) return;
+      const ms = deltaSec * 1000;
+      if (t.running) { t.endAt = Math.max(Date.now(), t.endAt + ms); t.remainingMs = Math.max(0, t.endAt - Date.now()); }
+      else { t.remainingMs = Math.max(0, t.remainingMs + ms); }
+      if (t.remainingMs > 60000) t.notified1m = false;
+      if (t.remainingMs > 0) t.notifiedEnd = false;
+      updateRkTimersUI();
+    }
+    function getActiveSubSlot(slot, now) {
+      if (!slot || !Array.isArray(slot.mergedFrom) || !slot.mergedFrom.length) return slot;
+      const nowMs = now.getTime();
+      for (const sub of slot.mergedFrom) {
+        if (nowMs < timeStrToDate(sub.end, now).getTime()) return sub;
+      }
+      return slot.mergedFrom[slot.mergedFrom.length - 1];
+    }
+    function updateRkTimersUI(slot = null, now = getCorrectedNow()) {
+      if (slot) {
+        const sub = getActiveSubSlot(slot, now);
+        const c1 = document.getElementById('rk-count-first'), c2 = document.getElementById('rk-count-second');
+        c1.textContent = `${sub.rk1 || 0}名`; c1.classList.toggle('hidden', !(sub.rk1 > 0));
+        c2.textContent = `${sub.rk2 || 0}名`; c2.classList.toggle('hidden', !(sub.rk2 > 0));
+      }
+      const nowMs = Date.now();
+      ['first', 'second'].forEach(h => {
+        const t = rkTimers[h];
+        if (t.running) {
+          t.remainingMs = Math.max(0, t.endAt - nowMs);
+          if (t.remainingMs <= 60000 && t.remainingMs > 0 && !t.notified1m) {
+            t.notified1m = true;
+            if (rkVoiceEnabled) triggerAnnouncement(`rk_${h}_1m`, `レンタルカート${t.label}、走行終了1分前です`);
+          }
+          if (t.remainingMs <= 0 && !t.notifiedEnd) {
+            t.notifiedEnd = true; t.running = false; t.endAt = null;
+            if (rkVoiceEnabled) triggerAnnouncement(`rk_${h}_end`, `レンタルカート${t.label}、走行終了です`);
+          }
+        }
+        document.getElementById(`rk-display-${h}`).textContent = formatMMSS(t.remainingMs);
+        const card = document.getElementById(`rk-card-${h}`), st = document.getElementById(`rk-status-${h}`), btn = document.getElementById(`rk-btn-${h}`);
+        if (t.remainingMs <= 0) {
+          card.className = 'rk-finish-pulse border-2 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2';
+          st.textContent = '終了'; st.className = 'text-[10px] font-black text-rose-200';
+          btn.textContent = '▶ 再スタート'; btn.className = 'bg-rose-600 hover:bg-rose-500 active:scale-95 px-3 py-2 rounded-xl font-black text-xs md:text-sm text-white shadow min-w-[92px]';
+        } else if (t.running) {
+          card.className = t.remainingMs <= 60000 ? 'bg-amber-950/90 border-2 border-amber-400 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2' : 'bg-emerald-950/80 border-2 border-emerald-400/70 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2';
+          st.textContent = t.remainingMs <= 60000 ? 'まもなく終了' : '計測中';
+          st.className = t.remainingMs <= 60000 ? 'text-[10px] font-black text-amber-300' : 'text-[10px] font-black text-emerald-300';
+          btn.textContent = '⏸ 一時停止'; btn.className = 'bg-amber-500 hover:bg-amber-400 text-slate-950 active:scale-95 px-3 py-2 rounded-xl font-black text-xs md:text-sm shadow min-w-[92px]';
+        } else {
+          card.className = 'bg-slate-900/90 border-2 border-white/15 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2';
+          st.textContent = t.remainingMs < RK_DEFAULT_MS ? '一時停止中' : '待機中'; st.className = 'text-[10px] font-bold text-slate-400';
+          btn.textContent = t.remainingMs < RK_DEFAULT_MS ? '▶ 再開' : '▶ スタート';
+          btn.className = 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 px-3 py-2 rounded-xl font-black text-xs md:text-sm text-white shadow min-w-[92px]';
+        }
+      });
+    }
+
+    // ===== 時刻・アナウンス・メイン描画 =====
+    function saveSlotsToStorage() {
+      localStorage.setItem(K.slots, JSON.stringify(slots));
+      localStorage.setItem(K.rawSlots, JSON.stringify(rawSlots));
+    }
+    const toggleSkipEmptySetting = (c) => { skipEmptySlotsOnSync = c; localStorage.setItem(K.skipEmpty, String(c)); };
+    const toggleSkipNonRunSetting = (c) => { skipNonRunningEventSlots = c; localStorage.setItem(K.skipNonRun, String(c)); };
+    function toggleMergeKartSetting(c) {
+      mergeConsecutiveKart = c;
+      localStorage.setItem(K.mergeKart, String(c));
+      if (rawSlots.length) rebuildDisplaySlotsFromRaw(false);
+    }
+    const isNonRunningSlot = (s) => NON_RUN_KW.some(kw => String(s.group || '').includes(kw) || String(s.session || '').includes(kw));
+    const getCorrectedNow = () => new Date(Date.now() + timeOffsetMs);
+    function timeStrToDate(ts, base) {
+      const [h = 0, m = 0, s = 0] = String(ts || '00:00').trim().split(':').map(v => parseInt(v, 10) || 0);
+      const d = new Date(base); d.setHours(h, m, s, 0); return d;
+    }
+    const formatHMS = (d) => `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
+    function formatMMSS(ms) {
+      const sec = Math.max(0, Math.ceil(ms / 1000));
+      return `${String(Math.floor(sec / 60)).padStart(2,'0')}:${String(sec % 60).padStart(2,'0')}`;
+    }
+
+    function resolveCategoryRule(slot) {
+      const rawS = String(slot.session || '').trim(), rawG = String(slot.group || '').trim();
+      if ((rawS === 'カート' || rawS.includes('持込') || rawS.includes('レンタル')) && ((slot.count || 0) > 0 || (slot.mergedFrom && slot.mergedFrom.length > 1))) {
+        return { spokenName: 'カート', mode: 'all' };
+      }
+      for (const c of categoryConfig) {
+        if (c.match && (rawS === c.match || rawG === c.match)) return { spokenName: c.spoken.replace(/_/g, ' '), mode: c.mode };
+      }
+      const isRun = /^\d+本目$/.test(rawS) || /^\d+$/.test(rawS) || ['走行','フリー','案内',''].includes(rawS);
+      return { spokenName: ((operationMode === 'event' || isRun) ? rawG : (rawS || rawG)).replace(/_/g, ' '), mode: 'all' };
+    }
+
+    function checkAndTriggerAnnouncements(now) {
+      slots.forEach(slot => {
+        if (!slot.notified) slot.notified = {};
+        const cat = resolveCategoryRule(slot);
+        if (cat.mode === 'mute') return;
+        const st = timeStrToDate(slot.start, now).getTime(), en = timeStrToDate(slot.end, now).getTime();
+        announcementRules.forEach(rule => {
+          if (!rule.enabled || (cat.mode === 'start_only' && rule.anchor === 'end')) return;
+          const diff = now.getTime() - ((rule.anchor === 'start' ? st : en) + Number(rule.offsetSec) * 1000);
+          if (diff >= 0 && diff < 2500 && !slot.notified[rule.id]) {
+            slot.notified[rule.id] = true;
+            triggerAnnouncement(rule.id, String(rule.template || '').replace(/\{種別\}/g, cat.spokenName));
+          }
+        });
+      });
+    }
+    function recalcNotifiedFlags() {
+      const now = getCorrectedNow();
+      slots.forEach(slot => {
+        slot.notified = {};
+        const st = timeStrToDate(slot.start, now).getTime(), en = timeStrToDate(slot.end, now).getTime();
+        announcementRules.forEach(r => {
+          if (now.getTime() > (r.anchor === 'start' ? st : en) + Number(r.offsetSec) * 1000 + 1500) slot.notified[r.id] = true;
+        });
+      });
+    }
+
+    function renderProgressTicks(slot) {
+      const el = document.getElementById('progress-ticks');
+      if (!slot || !Array.isArray(slot.mergedFrom) || slot.mergedFrom.length <= 1) {
+        if (el.innerHTML !== '') el.innerHTML = '';
+        return;
+      }
+      const totalStart = timeStrToMin(slot.start), totalDur = Math.max(1, timeStrToMin(slot.end) - totalStart);
+      const html = slot.mergedFrom.slice(1).map(sub => {
+        const pct = Math.min(99, Math.max(1, ((timeStrToMin(sub.start) - totalStart) / totalDur) * 100));
+        return `<div class="absolute top-0 bottom-0 w-0.5 bg-white/60" style="left:${pct}%"></div>`;
+      }).join('');
+      if (el.innerHTML !== html) el.innerHTML = html;
+    }
+
+    function tick() {
+      const now = getCorrectedNow();
+      document.getElementById('clock-display').textContent = formatHMS(now);
+      const mc = document.getElementById('modal-clock-display');
+      if (mc) mc.textContent = `${formatHMS(now)}.${Math.floor(now.getMilliseconds() / 100)}`;
+      const sec = (timeOffsetMs / 1000).toFixed(1), sign = timeOffsetMs >= 0 ? '+' : '';
+      document.getElementById('offset-badge').textContent = `${sign}${sec}s`;
+      const mo = document.getElementById('modal-offset-display');
+      if (mo) mo.textContent = `オフセット: ${sign}${sec} 秒`;
+      checkAndTriggerAnnouncements(now);
+      updateRkTimersUI(updateMainDisplay(now), now);
+    }
+
+    function updateMainDisplay(now) {
+      const body = document.getElementById('app-body'), phase = document.getElementById('phase-badge');
+      const grp = document.getElementById('current-group'), rng = document.getElementById('current-time-range');
+      const sBadge = document.getElementById('current-session-badge'), head = document.getElementById('countdown-heading');
+      const timer = document.getElementById('main-timer'), prog = document.getElementById('progress-bar');
+      const nextEl = document.getElementById('next-slot-info'), met = document.getElementById('entry-metrics');
+      const mNote = document.getElementById('merged-slot-note'), sNote = document.getElementById('shifted-badge');
+
+      if (!slots.length) {
+        body.className = 'bg-slate-950 text-white w-screen flex flex-col justify-between transition-colors duration-500';
+        phase.textContent = '枠未登録'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-slate-700 text-white';
+        grp.textContent = '走行枠なし'; rng.textContent = '--:-- 〜 --:--'; sBadge.textContent = '未設定';
+        head.textContent = operationMode === 'event' ? '「走行会」シートに入力して「🔄 即時同期」を押してください' : '「枠設定/連携」から同期してください';
+        timer.textContent = '--:--'; prog.style.width = '0%'; nextEl.textContent = '登録された走行枠はありません';
+        met.classList.add('hidden'); mNote.classList.add('hidden'); sNote.classList.add('hidden'); renderProgressTicks(null); return null;
+      }
+
+      const activeIdx = slots.findIndex(s => now.getTime() < timeStrToDate(s.end, now).getTime());
+      if (activeIdx === -1) {
+        const last = slots[slots.length - 1];
+        body.className = 'bg-slate-950 text-white w-screen flex flex-col justify-between transition-colors duration-500';
+        phase.textContent = '全枠終了'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-slate-700 text-white';
+        grp.textContent = last.group || '全枠終了'; rng.textContent = `${last.start} 〜 ${last.end}`; sBadge.textContent = last.session || '完了';
+        head.textContent = `本日のスケジュール（全${slots.length}枠）は終了しました`;
+        timer.textContent = '00:00'; prog.style.width = '100%'; mNote.classList.add('hidden'); sNote.classList.add('hidden');
+        nextEl.textContent = `最終枠: ${last.group} 【${last.session}】 (${last.start}〜${last.end})`;
+        renderMetrics(last, met, now); renderProgressTicks(null); return last;
+      }
+
+      const cur = slots[activeIdx], nxt = slots[activeIdx + 1] || null;
+      const st = timeStrToDate(cur.start, now), en = timeStrToDate(cur.end, now);
+      const cat = resolveCategoryRule(cur);
+      const pref = cat.spokenName ? `${cat.spokenName}枠 ` : `${cur.group} `;
+      const isMerged = Array.isArray(cur.mergedFrom) && cur.mergedFrom.length > 1;
+      const activeSub = getActiveSubSlot(cur, now);
+
+      const sKey = `${cur.origStart || cur.start}_${cur.origEnd || cur.end}`;
+      const hasRK = (activeSub.rk1 || 0) > 0 || (activeSub.rk2 || 0) > 0 || (cur.rk1 || 0) > 0 || (cur.rk2 || 0) > 0 || String(cur.session || '').includes('レンタル');
+      if (operationMode === 'normal' && sKey !== lastAutoRkSlotKey) {
+        lastAutoRkSlotKey = sKey;
+        rkPanelManualOverride = null;
+        if (hasRK) { rkPanelVisible = true; updateRkPanelVisibilityUI(); }
+      }
+
+      grp.textContent = cur.group || '---'; rng.textContent = `${cur.start} 〜 ${cur.end}`;
+      if (isMerged) {
+        const durMin = Math.max(1, timeStrToMin(cur.end) - timeStrToMin(cur.start));
+        mNote.textContent = `🔗 連続カート（${cur.mergedFrom.length}枠・${durMin}分 / 現在: ${activeSub.group}）`;
+        mNote.classList.remove('hidden');
+      } else {
+        mNote.classList.add('hidden');
+      }
+
+      if (cur.manualShift && cur.origStart) {
+        const dMin = timeStrToMin(cur.start) - timeStrToMin(cur.origStart);
+        sNote.textContent = `⏱️ ${dMin >= 0 ? '+' : ''}${dMin}分ずらし中`;
+        sNote.classList.remove('hidden');
+      } else {
+        sNote.classList.add('hidden');
+      }
+
+      const hasKartRK = (String(cur.session || '').includes('持込') || cur.session === 'カート') && ((cur.rk1 || 0) > 0 || (cur.rk2 || 0) > 0);
+      if (isMerged) sBadge.textContent = `${cur.session}（${cur.mergedFrom.length}枠連続${hasKartRK ? '/+RK' : ''}）`;
+      else if (hasKartRK) sBadge.textContent = `${cur.session} (+RK)`;
+      else sBadge.textContent = /^\d+$/.test(String(cur.session || '')) ? `${cur.session}本目` : (cur.session || '---');
+
+      renderMetrics(cur, met, now);
+      renderProgressTicks(cur);
+      nextEl.textContent = nxt ? `${nxt.group} 【${nxt.session}${nxt.mergedFrom && nxt.mergedFrom.length > 1 ? `(${nxt.mergedFrom.length}枠連続)` : ''}】 ${nxt.start}〜${nxt.end}${nxt.count > 0 ? ` (${nxt.count}台)` : ''}` : 'この枠で本日のスケジュールは終了です';
+
+      if (now < st) {
+        const diff = st - now; timer.textContent = formatMMSS(diff); prog.style.width = '0%';
+        if (cur.session === '受付なし') {
+          body.className = 'bg-slate-900 text-white w-screen flex flex-col justify-between transition-colors duration-500';
+          phase.textContent = '受付なし (待機)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-slate-700 text-slate-300';
+          head.textContent = `${cur.group}（受付なし）開始時刻まであと`;
+        } else if (diff <= 60000) {
+          body.className = 'bg-amber-600 text-white w-screen flex flex-col justify-between transition-colors duration-500';
+          phase.textContent = 'まもなく開始 (1分前)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-slate-950 text-amber-300';
+          head.textContent = `${pref}走行開始まであと`;
+        } else {
+          body.className = 'bg-sky-950 text-white w-screen flex flex-col justify-between transition-colors duration-500';
+          phase.textContent = '待機中 (開始前)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-sky-600 text-white';
+          head.textContent = `${pref}走行開始まであと`;
+        }
+      } else {
+        const diff = en - now; timer.textContent = formatMMSS(diff);
+        prog.style.width = `${Math.min(100, Math.max(0, ((now - st) / Math.max(1, en - st)) * 100))}%`;
+        if (cur.session === '受付なし') {
+          body.className = 'bg-slate-900 text-white w-screen flex flex-col justify-between transition-colors duration-500';
+          phase.textContent = '受付なし (空き枠)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-slate-700 text-slate-300';
+          head.textContent = `${cur.group}（受付なし）終了時刻まであと`;
+        } else if (diff <= 60000) {
+          body.className = 'bg-ending-pulse text-white w-screen flex flex-col justify-between transition-colors duration-500';
+          phase.textContent = 'まもなく終了 (1分前)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-white text-rose-800';
+          head.textContent = `${pref}走行終了まであと`;
+        } else if (diff <= 300000) {
+          body.className = 'bg-amber-800 text-white w-screen flex flex-col justify-between transition-colors duration-500';
+          phase.textContent = '走行中 (残り5分以内)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-amber-400 text-slate-950';
+          head.textContent = `${pref}走行終了まであと`;
+        } else {
+          body.className = 'bg-emerald-900 text-white w-screen flex flex-col justify-between transition-colors duration-500';
+          phase.textContent = isMerged ? 'グリーンコース (連続カート)' : 'グリーンコース (走行中)';
+          phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-emerald-400 text-slate-950';
+          head.textContent = `${pref}走行終了まであと`;
+        }
+      }
+      return cur;
+    }
+
+    function renderMetrics(slot, el, now) {
+      const target = getActiveSubSlot(slot, now);
+      if (target && (target.count !== undefined || target.rk1 !== undefined)) {
+        el.classList.remove('hidden'); el.classList.add('flex');
+        el.innerHTML = `<span>台数:<strong class="text-amber-300">${target.count || 0}</strong></span>`
+          + (target.transponder ? `<span>/ 計測:<strong class="text-sky-300">${target.transponder}</strong></span>` : '')
+          + (target.newEntry ? `<span>/ 新規:<strong class="text-rose-300">${target.newEntry}</strong></span>` : '')
+          + ((target.rk1 || target.rk2) ? `<span>/ RK前半:<strong class="text-sky-300">${target.rk1 || 0}</strong> 後半:<strong class="text-amber-300">${target.rk2 || 0}</strong></span>` : '');
+      } else el.classList.add('hidden');
+    }
+
+    // ===== 音声・チャイム =====
+    async function unlockSystem() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') await audioCtx.resume();
+        playChime();
+        if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(''); u.volume = 0; speechSynthesis.speak(u); }
+        if ('wakeLock' in navigator) { try { await navigator.wakeLock.request('screen'); } catch (e) {} }
+      } catch (e) {}
+      document.getElementById('unlock-banner').classList.add('hidden');
+    }
+    function toggleMute() {
+      isMuted = !isMuted;
+      if (isMuted && 'speechSynthesis' in window) speechSynthesis.cancel();
+      document.getElementById('mute-btn').className = isMuted
+        ? 'px-2.5 py-1 rounded-lg font-black text-xs flex items-center gap-1 border bg-rose-600 hover:bg-rose-500 border-rose-300 text-white animate-pulse shadow'
+        : 'px-2.5 py-1 rounded-lg font-black text-xs flex items-center gap-1 border bg-emerald-600 hover:bg-emerald-500 border-emerald-400 text-white shadow';
+      document.getElementById('mute-icon').textContent = isMuted ? '🔇' : '🔊';
+      document.getElementById('mute-label').textContent = isMuted ? 'ミュート中' : '音声ON';
+    }
+    function playChime() {
+      return new Promise(res => {
+        if (isMuted || !useChime) return res();
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          const n = audioCtx.currentTime, o1 = audioCtx.createOscillator(), o2 = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o1.frequency.setValueAtTime(659.25, n); o2.frequency.setValueAtTime(880, n + 0.18);
+          g.gain.setValueAtTime(0.25, n); g.gain.exponentialRampToValueAtTime(0.001, n + 0.55);
+          o1.connect(g); o2.connect(g); g.connect(audioCtx.destination);
+          o1.start(n); o1.stop(n + 0.18); o2.start(n + 0.18); o2.stop(n + 0.55);
+          setTimeout(res, 600);
+        } catch (e) { res(); }
+      });
+    }
+    async function triggerAnnouncement(ruleId, text) {
+      if (isMuted) return;
+      await playChime();
+      if (isMuted) return;
+      if (customAudioBlobs[ruleId]) {
+        const url = URL.createObjectURL(customAudioBlobs[ruleId]);
+        const a = new Audio(url); a.onended = () => URL.revokeObjectURL(url);
+        a.play().catch(() => speakTTS(text)); return;
+      }
+      speakTTS(text);
+    }
+    function speakTTS(text) {
+      if (isMuted || !('speechSynthesis' in window)) return;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.rate = 1.02;
+      speechSynthesis.speak(u);
+    }
+
+    // ===== 枠シフト ＆ ずらしリセット =====
+    function addMin(ts, d) {
+      const [h = 0, m = 0] = String(ts || '00:00').split(':').map(v => parseInt(v, 10) || 0);
+      const t = ((h * 60 + m + d) % 1440 + 1440) % 1440;
+      return `${String(Math.floor(t / 60)).padStart(2,'0')}:${String(t % 60).padStart(2,'0')}`;
+    }
+    function ensureOrigTimes(slot) {
+      if (!slot.origStart) slot.origStart = slot.start;
+      if (!slot.origEnd) slot.origEnd = slot.end;
+      if (slot.mergedFrom) {
+        slot.mergedFrom.forEach(sub => {
+          if (!sub.origStart) sub.origStart = sub.start;
+          if (!sub.origEnd) sub.origEnd = sub.end;
+        });
+      }
+    }
+    function updateShiftResetButtonUI() {
+      const btn = document.getElementById('reset-shift-btn');
+      if (!btn) return;
+      const hasShift = slots.some(s => s.manualShift);
+      btn.className = hasShift
+        ? 'bg-amber-500 hover:bg-amber-400 active:scale-95 px-2.5 py-1.5 rounded-xl text-xs font-black border border-amber-300 text-slate-950 shadow transition'
+        : 'bg-slate-800 hover:bg-slate-700 active:scale-95 px-2.5 py-1.5 rounded-xl text-xs font-black border border-white/20 text-slate-300 transition';
+    }
+    function shiftCurrentSlot(d) {
+      if (!slots.length) return;
+      const now = getCorrectedNow();
+      let i = slots.findIndex(s => now.getTime() < timeStrToDate(s.end, now).getTime());
+      if (i === -1) i = slots.length - 1;
+      ensureOrigTimes(slots[i]);
+      slots[i].start = addMin(slots[i].start, d);
+      slots[i].end = addMin(slots[i].end, d);
+      slots[i].manualShift = (slots[i].start !== slots[i].origStart || slots[i].end !== slots[i].origEnd);
+      if (slots[i].mergedFrom) slots[i].mergedFrom.forEach(sub => { sub.start = addMin(sub.start, d); sub.end = addMin(sub.end, d); });
+      recalcNotifiedFlags(); saveSlotsToStorage(); renderSlotList(); updateShiftResetButtonUI(); tick();
+    }
+    function shiftAllSlots(d) {
+      if (!slots.length) return;
+      slots.forEach(s => {
+        ensureOrigTimes(s);
+        s.start = addMin(s.start, d);
+        s.end = addMin(s.end, d);
+        s.manualShift = (s.start !== s.origStart || s.end !== s.origEnd);
+        if (s.mergedFrom) s.mergedFrom.forEach(sub => { sub.start = addMin(sub.start, d); sub.end = addMin(sub.end, d); });
+      });
+      recalcNotifiedFlags(); saveSlotsToStorage(); renderSlotList(); updateShiftResetButtonUI(); tick();
+    }
+    function resetSlotShifts() {
+      if (!slots.length) return;
+      slots.forEach(s => {
+        if (s.origStart) s.start = s.origStart;
+        if (s.origEnd) s.end = s.origEnd;
+        s.manualShift = false;
+        if (s.mergedFrom) {
+          s.mergedFrom.forEach(sub => {
+            if (sub.origStart) sub.start = sub.origStart;
+            if (sub.origEnd) sub.end = sub.origEnd;
+          });
+        }
+      });
+      recalcNotifiedFlags(); saveSlotsToStorage(); renderSlotList(); updateShiftResetButtonUI(); tick();
+    }
+
+    // ===== 枠編集・入出力 =====
+    function renderSlotList() {
+      const c = document.getElementById('slot-list-container'); if (!c) return;
+      if (!slots.length) { c.innerHTML = `<div class="bg-slate-800/40 border border-white/10 rounded-xl p-6 text-center text-slate-400 font-bold">登録されている走行枠はありません。</div>`; return; }
+      c.innerHTML = slots.map((s, i) => `
+        <div class="flex flex-wrap items-center gap-2 bg-slate-800/70 border ${s.mergedFrom && s.mergedFrom.length > 1 ? 'border-amber-400/50' : 'border-white/10'} rounded-xl px-3 py-2">
+          <span class="text-xs font-mono text-slate-400 w-6">#${i + 1}</span>
+          <input type="text" value="${escapeHtml(s.group)}" onchange="updateSlotField(${i},'group',this.value)" class="bg-slate-950 border border-white/20 rounded-lg px-2.5 py-1 text-xs font-bold w-28 text-white" />
+          <input type="text" value="${escapeHtml(s.session)}" onchange="updateSlotField(${i},'session',this.value)" class="bg-slate-950 border border-white/20 rounded-lg px-2.5 py-1 text-xs font-bold w-32 text-amber-300" />
+          <input type="time" value="${escapeHtml(s.start)}" onchange="updateSlotField(${i},'start',this.value)" class="bg-slate-950 border border-white/20 rounded-lg px-2.5 py-1 text-xs font-mono font-bold text-white" />
+          <span class="text-slate-400">〜</span>
+          <input type="time" value="${escapeHtml(s.end)}" onchange="updateSlotField(${i},'end',this.value)" class="bg-slate-950 border border-white/20 rounded-lg px-2.5 py-1 text-xs font-mono font-bold text-white" />
+          ${s.mergedFrom && s.mergedFrom.length > 1 ? `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[11px] font-black">${s.mergedFrom.length}枠連続</span>` : ''}
+          ${s.count !== undefined ? `<span class="text-xs text-slate-300">台:${s.count}</span>` : ''}
+          ${(s.rk1 || s.rk2) ? `<span class="text-xs text-sky-300">RK:${s.rk1||0}/${s.rk2||0}</span>` : ''}
+          <button onclick="removeSlot(${i})" class="ml-auto bg-rose-900/70 hover:bg-rose-700 text-rose-200 px-2.5 py-1 rounded-lg text-xs font-bold">削除</button>
+        </div>`).join('');
+    }
+    function updateSlotField(i, f, v) {
+      if (!slots[i]) return;
+      slots[i][f] = v;
+      if (f === 'start') slots[i].origStart = v;
+      if (f === 'end') slots[i].origEnd = v;
+      recalcNotifiedFlags(); saveSlotsToStorage(); tick();
+    }
+    function addEmptySlot() {
+      const last = slots[slots.length - 1], st = last ? addMin(last.end, 3) : '09:00', en = addMin(st, 15);
+      slots.push({ group: `枠${slots.length + 1}`, session: operationMode === 'event' ? '1本目' : '4輪', start: st, end: en, origStart: st, origEnd: en, notified: {} });
+      recalcNotifiedFlags(); saveSlotsToStorage(); renderSlotList(); tick();
+    }
+    function removeSlot(i) { slots.splice(i, 1); saveSlotsToStorage(); renderSlotList(); updateShiftResetButtonUI(); tick(); }
+    function showClearConfirm() { document.getElementById('clear-confirm-box').classList.replace('hidden', 'flex'); document.getElementById('clear-all-btn').classList.add('hidden'); }
+    function hideClearConfirm() { document.getElementById('clear-confirm-box').classList.replace('flex', 'hidden'); document.getElementById('clear-all-btn').classList.remove('hidden'); }
+    function executeClearAllSlots() { rawSlots = []; slots = []; saveSlotsToStorage(); renderSlotList(); hideClearConfirm(); updateShiftResetButtonUI(); tick(); }
+
+    function parseFlexibleScheduleText(text, skipEmpty = false) {
+      const t = String(text || '').trim(); if (!t) return [];
+      if (t.startsWith('{') || t.startsWith('[')) {
+        try {
+          const p = JSON.parse(t); if (p && p.eventName) setEventName(p.eventName);
+          const raw = Array.isArray(p) ? p : (Array.isArray(p.slots) ? p.slots : []);
+          return mergeDuplicateSlots(raw.map(normalizeIncomingSlotItem).filter(Boolean))
+            .filter(x => !skipEmpty || (x.session !== '受付なし' && !isNonRunningSlot(x)));
+        } catch (e) {}
+      }
+      const res = [];
+      for (const line of t.split(/\r?\n/).map(l => l.trim()).filter(Boolean)) {
+        const cols = line.split(/[\t,]/).map(c => c.trim());
+        if (cols[0] === 'イベント名' && cols[1]) { setEventName(cols[1]); continue; }
+        if (cols.length < 3 || cols[0].includes('グループ') || cols[2].includes('開始')) continue;
+        let [group, session, start, end] = cols.length >= 4 ? cols : [cols[0], '1本目', cols[1], cols[2]];
+        if (/^\d+$/.test(session)) session = `${session}本目`;
+        if (!/^\d{1,2}:\d{2}$/.test(start) || !/^\d{1,2}:\d{2}$/.test(end)) continue;
+        if (skipEmpty && (session === '受付なし' || isNonRunningSlot({ group, session }))) continue;
+        const s = start.padStart(5,'0'), e = end.padStart(5,'0');
+        res.push({ group, session, start: s, end: e, origStart: s, origEnd: e });
+      }
+      return mergeDuplicateSlots(res);
+    }
+    function importFromText(mode) {
+      const list = parseFlexibleScheduleText(document.getElementById('paste-textarea').value, document.getElementById('paste-skip-empty').checked);
+      if (!list.length) return alert('有効な走行枠データが見つかりませんでした。');
+      rawSlots = mode === 'replace' ? list : [...rawSlots, ...list];
+      rebuildDisplaySlotsFromRaw(false);
+      switchScheduleTab('list');
+    }
+    function importFromFile(mode) {
+      const f = document.getElementById('file-input').files[0]; if (!f) return alert('ファイルを選択してください。');
+      const r = new FileReader();
+      r.onload = e => {
+        const list = parseFlexibleScheduleText(e.target.result, document.getElementById('paste-skip-empty').checked);
+        if (!list.length) return alert('有効な枠データが見つかりませんでした。');
+        rawSlots = mode === 'replace' ? list : [...rawSlots, ...list];
+        rebuildDisplaySlotsFromRaw(false);
+        switchScheduleTab('list');
+      };
+      r.readAsText(f, 'UTF-8');
+    }
+    function exportCSV() {
+      const csv = '\uFEFFグループ名,本数,開始時刻,終了時刻\n' + slots.map(s => `${s.group},${s.session},${s.start},${s.end}`).join('\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = `race-schedule-${operationMode}-${new Date().toISOString().slice(0,10)}.csv`; a.click();
+    }
+    function exportJSON() {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ eventName: currentEventName, slots }, null, 2)], { type: 'application/json' }));
+      a.download = `race-schedule-${operationMode}-${new Date().toISOString().slice(0,10)}.json`; a.click();
+    }
+
+    // ===== GAS通信・同期 =====
+    function fetchGasViaJsonp(url, modeParam, timeoutMs = 10000) {
+      return new Promise((res, rej) => {
+        const cb = 'kotaCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const s = document.createElement('script');
+        const tm = setTimeout(() => { cleanup(); rej(new Error('timeout')); }, timeoutMs);
+        const cleanup = () => { clearTimeout(tm); delete window[cb]; if (s.parentNode) s.parentNode.removeChild(s); };
+        window[cb] = d => { cleanup(); res(d); };
+        s.onerror = () => { cleanup(); rej(new Error('error')); };
+        s.src = `${url}${url.includes('?') ? '&' : '?'}mode=${encodeURIComponent(modeParam)}&callback=${cb}&_t=${Date.now()}`;
+        document.body.appendChild(s);
+      });
+    }
+    async function fetchGasDataRobust(url, modeParam) {
+      try {
+        const r = await fetch(`${url}${url.includes('?') ? '&' : '?'}mode=${encodeURIComponent(modeParam)}&_t=${Date.now()}`, { method: 'GET', redirect: 'follow' });
+        const d = JSON.parse((await r.text()).trim());
+        if (d && (Array.isArray(d.slots) || d.error)) return d;
+      } catch (e) {}
+      return await fetchGasViaJsonp(url, modeParam);
+    }
+    function applyIncomingGasSlots(incoming, msgEl, evName) {
+      if (evName) setEventName(evName);
+      const title = operationMode === 'event' ? `走行会${currentEventName ? '（' + currentEventName + '）' : ''}` : '一般営業';
+      const norm = mergeDuplicateSlots((incoming || []).map(normalizeIncomingSlotItem).filter(Boolean));
+      let target = norm;
+      if (operationMode === 'normal' && skipEmptySlotsOnSync) target = norm.filter(x => x.session !== '受付なし');
+      else if (operationMode === 'event' && skipNonRunningEventSlots) target = norm.filter(x => x.session !== '受付なし' && !isNonRunningSlot(x));
+
+      rawSlots = target;
+      rebuildDisplaySlotsFromRaw(true);
+      if (msgEl) msgEl.textContent = `✅ 【${title}】同期完了 ${new Date().toLocaleTimeString()}（表示: ${slots.length}枠）`;
+    }
+    async function syncFromGasNow(fromHeader = false) {
+      const url = document.getElementById('gas-url-input').value.trim(), msgEl = document.getElementById('sync-status-msg');
+      if (!url) { if (fromHeader) { openModal('schedule-modal'); switchScheduleTab('sheet'); } if (msgEl) msgEl.textContent = '⚠️ GAS URLを入力してください。'; return; }
+      localStorage.setItem(K.gasUrl, url);
+      if (msgEl) msgEl.textContent = '同期中...';
+      try {
+        const d = await fetchGasDataRobust(url, operationMode);
+        if (d && d.error) { if (msgEl) msgEl.textContent = `❌ ${d.error}`; return; }
+        if (!d || !Array.isArray(d.slots)) throw new Error('Invalid');
+        applyIncomingGasSlots(d.slots, msgEl, d.eventName);
+      } catch (e) { if (msgEl) msgEl.textContent = '❌ 通信エラー: GAS URLとデプロイを確認してください。'; }
+    }
+    function applyDirectJsonInput() {
+      const raw = document.getElementById('direct-json-input').value.trim();
+      if (!raw) return alert('JSONを貼り付けてください。');
+      try {
+        const d = JSON.parse(raw), list = Array.isArray(d) ? d : d.slots;
+        if (!Array.isArray(list)) throw new Error();
+        applyIncomingGasSlots(list, document.getElementById('sync-status-msg'), d.eventName);
+        switchScheduleTab('list');
+      } catch (e) { alert('JSON形式が正しくありません。'); }
+    }
+    function toggleAutoSync() {
+      const btn = document.getElementById('auto-sync-btn');
+      if (autoSyncTimer) {
+        clearInterval(autoSyncTimer); autoSyncTimer = null;
+        btn.textContent = '⏱️ 30秒自動同期: OFF'; btn.className = 'bg-slate-800 hover:bg-slate-700 border border-white/20 px-4 py-2 rounded-xl font-black text-xs shrink-0';
+      } else {
+        syncFromGasNow(false); autoSyncTimer = setInterval(() => syncFromGasNow(false), 30000);
+        btn.textContent = '⏱️ 30秒自動同期: ON (稼働中)'; btn.className = 'bg-amber-500 text-slate-950 px-4 py-2 rounded-xl font-black text-xs shrink-0';
+      }
+    }
+
+    // ===== 音声設定・時計・モーダル =====
+    function renderVoiceConfigModal() {
+      document.getElementById('announcement-rules-list').innerHTML = announcementRules.map((r, i) => `
+        <div class="bg-slate-800/80 border border-white/10 rounded-xl p-2.5 flex flex-wrap items-center gap-2">
+          <input type="checkbox" ${r.enabled ? 'checked' : ''} onchange="announcementRules[${i}].enabled=this.checked" class="w-4 h-4 accent-emerald-500" />
+          <span class="font-bold text-xs w-28">${escapeHtml(r.label)}</span>
+          <select onchange="announcementRules[${i}].anchor=this.value" class="bg-slate-950 border border-white/20 rounded-lg px-2 py-1 text-xs">
+            <option value="start" ${r.anchor==='start'?'selected':''}>開始基準</option>
+            <option value="end" ${r.anchor==='end'?'selected':''}>終了基準</option>
+          </select>
+          <input type="number" value="${r.offsetSec}" onchange="announcementRules[${i}].offsetSec=Number(this.value)" class="bg-slate-950 border border-white/20 rounded-lg px-2 py-1 text-xs w-20 font-mono" />
+          <span class="text-xs text-slate-400">秒</span>
+          <input type="text" value="${escapeHtml(r.template)}" onchange="announcementRules[${i}].template=this.value" class="flex-1 min-w-[160px] bg-slate-950 border border-white/20 rounded-lg px-2 py-1 text-xs font-bold text-amber-300" />
+          <label class="bg-indigo-700 hover:bg-indigo-600 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer">
+            ${customAudioBlobs[r.id] ? '🎵 変更' : '📁 音源'}
+            <input type="file" accept="audio/*" class="hidden" onchange="uploadRuleVoice('${r.id}',this.files[0])" />
+          </label>
+          ${customAudioBlobs[r.id] ? `<button onclick="removeRuleVoice('${r.id}')" class="bg-rose-800 px-2 py-1 rounded-lg text-xs font-bold">削除</button>` : ''}
+          <button onclick="testPlayRule(${i})" class="bg-emerald-700 hover:bg-emerald-600 px-2.5 py-1 rounded-lg text-xs font-bold">▶</button>
+        </div>`).join('');
+
+      document.getElementById('category-config-list').innerHTML = categoryConfig.map((c, i) => `
+        <div class="bg-slate-800/80 border border-white/10 rounded-xl p-2 flex flex-wrap items-center gap-2">
+          <input type="text" value="${escapeHtml(c.match)}" onchange="categoryConfig[${i}].match=this.value" class="bg-slate-950 border border-white/20 rounded-lg px-2 py-1 text-xs font-bold w-32" />
+          <span class="text-xs text-slate-400">→</span>
+          <input type="text" value="${escapeHtml(c.spoken)}" onchange="categoryConfig[${i}].spoken=this.value" class="bg-slate-950 border border-white/20 rounded-lg px-2 py-1 text-xs font-bold w-24 text-amber-300" />
+          <select onchange="categoryConfig[${i}].mode=this.value" class="bg-slate-950 border border-white/20 rounded-lg px-2 py-1 text-xs font-bold">
+            <option value="all" ${c.mode==='all'?'selected':''}>開始・終了すべて</option>
+            <option value="start_only" ${c.mode==='start_only'?'selected':''}>開始のみ（終了省略）</option>
+            <option value="mute" ${c.mode==='mute'?'selected':''}>アナウンスしない</option>
+          </select>
+          <button onclick="categoryConfig.splice(${i},1);renderVoiceConfigModal();" class="ml-auto text-rose-400 text-xs font-bold px-2">削除</button>
+        </div>`).join('');
+    }
+    async function uploadRuleVoice(id, f) { if (!f) return; await saveVoiceToDB(id, f); renderVoiceConfigModal(); }
+    async function removeRuleVoice(id) { await deleteVoiceFromDB(id); renderVoiceConfigModal(); }
+    function testPlayRule(i) { triggerAnnouncement(announcementRules[i].id, String(announcementRules[i].template||'').replace(/\{種別\}/g, operationMode==='event'?'A':'4輪')); }
+    function addCategoryRow() { categoryConfig.push({ match: '新規種別', spoken: '新規', mode: 'all' }); renderVoiceConfigModal(); }
+    function saveVoiceAndCategoryConfig() { localStorage.setItem(K.rules, JSON.stringify(announcementRules)); localStorage.setItem(K.cats, JSON.stringify(categoryConfig)); recalcNotifiedFlags(); closeModal('voice-modal'); }
+    function resetVoiceConfigToDefault() { announcementRules = JSON.parse(JSON.stringify(DEFAULT_RULES)); categoryConfig = JSON.parse(JSON.stringify(DEFAULT_CATS)); saveVoiceAndCategoryConfig(); renderVoiceConfigModal(); }
+
+    function adjustOffset(d) { timeOffsetMs += d; localStorage.setItem(K.offset, String(timeOffsetMs)); recalcNotifiedFlags(); tick(); }
+    function resetOffset() { timeOffsetMs = 0; localStorage.setItem(K.offset, '0'); recalcNotifiedFlags(); tick(); }
+    function syncZeroSeconds() {
+      const n = new Date(), ms = n.getSeconds() * 1000 + n.getMilliseconds();
+      timeOffsetMs = ms > 30000 ? (60000 - ms) : -ms;
+      localStorage.setItem(K.offset, String(timeOffsetMs)); recalcNotifiedFlags(); tick();
+    }
+    function openModal(id) {
+      if (id === 'voice-modal') renderVoiceConfigModal();
+      if (id === 'schedule-modal') { hideClearConfirm(); renderSlotList(); }
+      const el = document.getElementById(id); el.classList.remove('hidden'); el.classList.add('flex');
+    }
+    function closeModal(id) { const el = document.getElementById(id); el.classList.add('hidden'); el.classList.remove('flex'); }
+    function switchScheduleTab(tab) {
+      ['list','io','sheet'].forEach(t => document.getElementById(`sched-tab-${t}`).classList.toggle('hidden', t !== tab));
+      document.getElementById('tab-btn-list').className  = tab==='list'  ? 'px-4 py-2 rounded-t-xl font-black text-xs md:text-sm bg-slate-800 text-white border-t border-x border-white/15' : 'px-4 py-2 rounded-t-xl font-black text-xs md:text-sm text-slate-400 hover:text-white';
+      document.getElementById('tab-btn-io').className    = tab==='io'    ? 'px-4 py-2 rounded-t-xl font-black text-xs md:text-sm bg-slate-800 text-white border-t border-x border-white/15' : 'px-4 py-2 rounded-t-xl font-black text-xs md:text-sm text-slate-400 hover:text-white';
+      document.getElementById('tab-btn-sheet').className = tab==='sheet' ? 'px-4 py-2 rounded-t-xl font-black text-xs md:text-sm bg-slate-800 text-emerald-400 border-t border-x border-white/15' : 'px-4 py-2 rounded-t-xl font-black text-xs md:text-sm text-emerald-400 hover:text-emerald-300';
+    }
+    const escapeHtml = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  </script>
+</body>
+</html>
