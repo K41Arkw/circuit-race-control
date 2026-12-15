@@ -10,7 +10,18 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@700;900&family=Noto+Sans+JP:wght@500;700;900&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
   <style>
+    :root {
+      --bg-canvas: #121417;
+      --bg-surface: #1b1f24;
+      --bg-inset: #15181d;
+      --bg-elevated: #232830;
+      --border-subtle: #2d333b;
+      --text-primary: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #2f81f7;
+    }
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    input, textarea, select { user-select: text; -webkit-user-select: text; color-scheme: dark; }
     html, body {
       height: 100vh;
       height: 100dvh;
@@ -18,147 +29,166 @@
       margin: 0;
       padding: 0;
       font-family: 'Noto Sans JP', sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
       overflow: hidden;
       touch-action: manipulation;
     }
+    .dt-canvas { background-color: var(--bg-canvas); }
+    .dt-surface { background-color: var(--bg-surface); border-color: var(--border-subtle); }
+    .dt-inset { background-color: var(--bg-inset); border-color: var(--border-subtle); }
     .tabular-timer { font-family: 'JetBrains Mono', 'Inter', monospace; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; line-height: 1; }
     .timer-size-normal { font-size: clamp(3.5rem, min(18vw, 26dvh), 15rem); }
-    .timer-size-compact { font-size: clamp(2.4rem, min(13vw, 15dvh), 9rem); }
+    .timer-size-split  { font-size: clamp(3.2rem, min(11vw, 22dvh), 10.5rem); }
+    .timer-size-compact { font-size: clamp(2.4rem, min(9vw, 14dvh), 7.5rem); }
     .safe-footer { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
-    @keyframes warnPulse { 0%, 100% { background-color: #7f1d1d; } 50% { background-color: #dc2626; } }
-    .bg-ending-pulse { animation: warnPulse 1.2s infinite ease-in-out; }
-    @keyframes rkFinishPulse { 0%, 100% { border-color: #f43f5e; background-color: rgba(159,18,57,0.75); } 50% { border-color: #fda4af; background-color: rgba(225,29,72,0.92); } }
-    .rk-finish-pulse { animation: rkFinishPulse 0.9s infinite ease-in-out; }
+    @keyframes warnPulse { 0%, 100% { background-color: #1c1315; } 50% { background-color: #2f171b; } }
+    .bg-ending-pulse { animation: warnPulse 1.5s infinite ease-in-out; }
+    @keyframes rkFinishPulse { 0%, 100% { border-color: #c93c37; background-color: rgba(84,26,27,0.55); } 50% { border-color: #f85149; background-color: rgba(122,35,37,0.7); } }
+    .rk-finish-pulse { animation: rkFinishPulse 1.0s infinite ease-in-out; }
   </style>
 </head>
-<body id="app-body" class="bg-slate-950 text-white w-screen flex flex-col justify-between transition-colors duration-500">
+<body id="app-body" class="bg-[#121417] text-[#e6edf3] w-screen flex flex-col justify-between transition-colors duration-500">
 
   <!-- 1. 初回・音声ロック解除バー -->
-  <div id="unlock-banner" onclick="unlockSystem()" class="bg-amber-400 hover:bg-amber-300 text-slate-950 px-3 py-1.5 text-center font-black text-xs md:text-sm cursor-pointer flex items-center justify-center gap-2 shadow-lg z-50 shrink-0">
-    <span>⚠️ タップして管制システムを有効化（自動音声 ＆ スリープ防止 ON）</span>
-    <span class="bg-slate-950 text-amber-300 px-2.5 py-0.5 rounded-full text-xs font-bold">有効化</span>
+  <div id="unlock-banner" onclick="unlockSystem()" class="bg-[#1b1f24] hover:bg-[#232830] border-b border-[#2d333b] text-[#e6edf3] px-3 py-1.5 text-center font-bold text-xs md:text-sm cursor-pointer flex items-center justify-center gap-2 z-50 shrink-0">
+    <span class="text-[#8b949e]">タップして音声アナウンス ＆ 画面スリープ防止を有効化</span>
+    <span class="bg-[#2f81f7] text-white px-2.5 py-0.5 rounded-md text-xs font-bold">有効化</span>
   </div>
 
-  <!-- 2. 上部ヘッダーバー -->
-  <header class="bg-black/40 backdrop-blur-md border-b border-white/15 px-3 py-1.5 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+  <!-- 2. 上部ヘッダーバー（王道ダークテーマ） -->
+  <header class="bg-[#16191e]/95 backdrop-blur-md border-b border-[#2d333b] px-3 py-1.5 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
     <div class="flex flex-wrap items-center gap-1.5">
-      <div class="flex items-center bg-slate-900/90 border border-white/20 rounded-xl p-0.5">
-        <button id="mode-btn-normal" onclick="switchOperationMode('normal')" class="px-2.5 py-1 rounded-lg text-xs font-black transition bg-emerald-600 text-white shadow">🏢 一般営業</button>
-        <button id="mode-btn-event" onclick="switchOperationMode('event')" class="px-2.5 py-1 rounded-lg text-xs font-black transition text-slate-400 hover:text-white">🏁 走行会</button>
+      <!-- 役割ビュー切替（一般営業時のみ表示：センター統合 / 受付 / カート小屋） -->
+      <div id="view-switcher-group" class="flex items-center bg-[#121417] border border-[#2d333b] rounded-lg p-0.5 gap-0.5">
+        <button id="view-btn-center" onclick="V2.switchAppView('center')" class="px-3 py-1 rounded-md text-xs font-bold bg-[#2f81f7] text-white transition">🖥️ センター</button>
+        <button id="view-btn-reception" onclick="V2.switchAppView('reception')" class="px-3 py-1 rounded-md text-xs font-bold text-[#8b949e] hover:text-[#e6edf3] hover:bg-[#232830] transition">📝 受付</button>
+        <button id="view-btn-kart" onclick="V2.switchAppView('kart')" class="px-3 py-1 rounded-md text-xs font-bold text-[#8b949e] hover:text-[#e6edf3] hover:bg-[#232830] transition">🏎️ カート小屋</button>
       </div>
-      <span id="phase-badge" class="px-2.5 py-1 rounded-md text-xs font-black tracking-wider bg-slate-700 text-white shadow">待機中</span>
-      <button id="mute-btn" onclick="toggleMute()" class="px-2.5 py-1 rounded-lg font-black text-xs flex items-center gap-1 border transition bg-emerald-600 hover:bg-emerald-500 border-emerald-400 text-white shadow">
-        <span id="mute-icon">🔊</span><span id="mute-label">音声ON</span>
-      </button>
-      <button id="rk-panel-toggle-btn" onclick="toggleRkPanel()" class="px-2.5 py-1 rounded-lg font-black text-xs flex items-center gap-1 border transition bg-slate-800 hover:bg-slate-700 border-amber-400/50 text-amber-300 shadow">
-        <span>🏎️ RK7分</span>
-      </button>
+
+      <div id="center-header-controls" class="flex flex-wrap items-center gap-1.5">
+        <div class="flex items-center bg-[#121417] border border-[#2d333b] rounded-lg p-0.5">
+          <button id="mode-btn-normal" onclick="switchOperationMode('normal')" class="px-2.5 py-1 rounded-md text-xs font-bold transition bg-[#262c34] text-[#e6edf3]">一般営業</button>
+          <button id="mode-btn-event" onclick="switchOperationMode('event')" class="px-2.5 py-1 rounded-md text-xs font-bold transition text-[#8b949e] hover:text-[#e6edf3]">走行会</button>
+        </div>
+        <span id="phase-badge" class="px-2.5 py-1 rounded-md text-xs font-bold tracking-wider bg-[#232830] text-[#c9d1d9] border border-[#30363d]">待機中</span>
+        <button id="mute-btn" onclick="toggleMute()" class="px-2.5 py-1 rounded-md font-bold text-xs flex items-center gap-1 border transition bg-[#1b1f24] hover:bg-[#262c34] border-[#30363d] text-[#3fb950]">
+          <span id="mute-icon">🔊</span><span id="mute-label">音声ON</span>
+        </button>
+        <button id="rk-panel-toggle-btn" onclick="toggleRkPanel()" class="px-2.5 py-1 rounded-md font-bold text-xs flex items-center gap-1 border transition bg-[#1b1f24] hover:bg-[#262c34] border-[#30363d] text-[#e3b341]">
+          <span>RK7分</span>
+        </button>
+        <button id="timer-expand-btn" onclick="V2.toggleTimerExpand()" class="px-2.5 py-1 rounded-md text-xs font-bold border border-[#30363d] bg-[#1b1f24] hover:bg-[#262c34] text-[#c9d1d9] transition">⤢ タイマー拡大</button>
+      </div>
     </div>
 
     <div class="flex flex-wrap items-center gap-1.5">
-      <div class="bg-black/50 border border-white/15 rounded-lg px-2.5 py-1 flex items-center gap-1.5">
-        <span class="text-[10px] text-slate-400 font-bold">現在</span>
-        <span id="clock-display" class="tabular-timer text-base md:text-xl font-black text-white">00:00:00</span>
-        <span id="offset-badge" class="text-[10px] font-mono px-1 py-0.5 rounded bg-slate-800 text-amber-300">±0.0s</span>
+      <div class="bg-[#121417] border border-[#2d333b] rounded-lg px-2.5 py-1 flex items-center gap-1.5">
+        <span class="text-[10px] text-[#8b949e] font-bold">現在</span>
+        <span id="clock-display" class="tabular-timer text-base md:text-xl font-black text-[#e6edf3]">00:00:00</span>
+        <span id="offset-badge" class="text-[10px] font-mono px-1 py-0.5 rounded bg-[#232830] text-[#8b949e]">±0.0s</span>
       </div>
-      <button onclick="openModal('clock-modal')" class="bg-slate-800 hover:bg-slate-700 border border-white/20 px-2 py-1 rounded-lg text-xs font-bold">⏱️ 時刻</button>
-      <button onclick="openModal('voice-modal')" class="bg-indigo-700 hover:bg-indigo-600 border border-indigo-400/40 px-2 py-1 rounded-lg text-xs font-bold">🎙️ 音声</button>
-      <button onclick="openModal('schedule-modal')" class="bg-sky-700 hover:bg-sky-600 border border-sky-400/40 px-2.5 py-1 rounded-lg text-xs font-bold">📋 枠設定/連携</button>
+      <button onclick="openModal('clock-modal')" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] px-2.5 py-1 rounded-md text-xs font-bold text-[#c9d1d9]">⏱️ 時刻</button>
+      <button onclick="openModal('voice-modal')" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] px-2.5 py-1 rounded-md text-xs font-bold text-[#c9d1d9]">🎙️ 音声</button>
+      <button onclick="openModal('schedule-modal')" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] px-2.5 py-1 rounded-md text-xs font-bold text-[#c9d1d9]">📋 枠/連携</button>
+      <button onclick="V2.hardReloadApp()" title="キャッシュを回避して最新版を再読み込み" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] px-2 py-1 rounded-md text-xs font-bold text-[#8b949e] hover:text-[#e6edf3]">↻</button>
     </div>
   </header>
 
-  <!-- 3. メイン管制表示エリア -->
-  <main class="flex-1 flex flex-col justify-between px-3 py-1.5 md:px-6 md:py-2 overflow-hidden min-h-0 gap-1.5">
+  <!-- 3. センター統合メインエリア（左：管制タイマー / 右：直近3枠＆車両詳細） -->
+  <main id="timer-main" class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 px-3 py-2 md:px-4 overflow-y-auto lg:overflow-hidden min-h-0">
+    <!-- 左カラム：管制タイマー -->
+    <div id="center-timer-col" class="lg:col-span-7 flex flex-col justify-between min-h-0 gap-2">
     <!-- 走行会イベント名バナー -->
-    <div id="event-name-banner" class="hidden bg-gradient-to-r from-amber-500/25 via-amber-400/15 to-transparent border-l-4 border-amber-400 rounded-r-xl px-3 py-1 items-center justify-between shrink-0 shadow">
+    <div id="event-name-banner" class="hidden bg-[#1b1f24] border border-[#2d333b] border-l-4 border-l-[#2f81f7] rounded-xl px-3 py-1.5 items-center justify-between shrink-0">
       <div class="flex items-center gap-2 min-w-0">
-        <span class="bg-amber-400 text-slate-950 text-[10px] font-black px-2 py-0.5 rounded shrink-0">EVENT</span>
-        <span id="event-name-display" class="text-base md:text-2xl font-black text-amber-200 tracking-wide truncate">走行会</span>
+        <span class="bg-[#2f81f7]/15 text-[#58a6ff] border border-[#2f81f7]/30 text-[10px] font-bold px-2 py-0.5 rounded shrink-0">EVENT</span>
+        <span id="event-name-display" class="text-base md:text-2xl font-black text-[#e6edf3] tracking-wide truncate">走行会</span>
       </div>
-      <button onclick="openModal('schedule-modal'); switchScheduleTab('sheet');" class="text-xs text-amber-300/80 hover:text-amber-200 font-bold shrink-0 ml-2">編集/同期</button>
+      <button onclick="openModal('schedule-modal'); switchScheduleTab('sheet');" class="text-xs text-[#8b949e] hover:text-[#e6edf3] font-bold shrink-0 ml-2">編集/同期</button>
     </div>
 
     <!-- 現在の枠情報カード -->
-    <div class="bg-black/35 border border-white/15 rounded-2xl px-3 py-2 md:px-4 md:py-2.5 flex flex-col md:flex-row items-start md:items-center justify-between gap-2 shrink-0">
+    <div class="bg-[#1b1f24] border border-[#2d333b] rounded-xl px-3.5 py-2.5 flex flex-col md:flex-row items-start md:items-center justify-between gap-2 shrink-0">
       <div class="flex flex-col min-w-0">
         <div class="flex flex-wrap items-center gap-1.5">
-          <span id="mode-indicator-label" class="text-[11px] text-emerald-300 font-black">【🏢 一般営業モード】現在の走行枠</span>
-          <span id="merged-slot-note" class="hidden px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[10px] font-black text-amber-200"></span>
-          <span id="shifted-badge" class="hidden px-2 py-0.5 rounded bg-rose-500/30 border border-rose-400/60 text-[10px] font-black text-rose-200">⏱️ 時刻ずらし中</span>
+          <span id="mode-indicator-label" class="text-[11px] text-[#8b949e] font-bold">一般営業モード・現在の走行枠</span>
+          <span id="merged-slot-note" class="hidden px-2 py-0.5 rounded bg-[#d29922]/15 border border-[#d29922]/35 text-[10px] font-bold text-[#e3b341]"></span>
+          <span id="shifted-badge" class="hidden px-2 py-0.5 rounded bg-[#da3633]/15 border border-[#da3633]/35 text-[10px] font-bold text-[#f85149]">時刻ずらし中</span>
         </div>
         <div class="flex items-baseline gap-2.5 flex-wrap">
-          <span id="current-group" class="text-2xl md:text-4xl font-black tracking-tight text-white">枠未登録</span>
-          <span id="current-time-range" class="tabular-timer text-lg md:text-2xl font-bold text-amber-300">--:-- 〜 --:--</span>
+          <span id="current-group" class="text-2xl md:text-4xl font-black tracking-tight text-[#e6edf3]">枠未登録</span>
+          <span id="current-time-range" class="tabular-timer text-lg md:text-2xl font-bold text-[#8b949e]">--:-- 〜 --:--</span>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2 self-end md:self-center">
-        <div id="entry-metrics" class="hidden flex-wrap items-center gap-1.5 bg-black/40 border border-white/15 px-2.5 py-1 rounded-xl text-xs font-bold"></div>
+        <div id="entry-metrics" class="hidden flex-wrap items-center gap-1.5 bg-[#121417] border border-[#2d333b] px-2.5 py-1 rounded-lg text-xs font-bold text-[#c9d1d9]"></div>
         <div class="flex flex-col items-end">
-          <span id="session-badge-title" class="text-[10px] text-slate-300 font-bold">走行種別 / 枠区分</span>
-          <span id="current-session-badge" class="px-3 py-0.5 rounded-xl text-lg md:text-3xl font-black bg-slate-800 border border-white/25 text-white shadow">---</span>
+          <span id="session-badge-title" class="text-[10px] text-[#8b949e] font-bold">走行種別</span>
+          <span id="current-session-badge" class="px-3 py-0.5 rounded-lg text-lg md:text-2xl font-black bg-[#232830] border border-[#30363d] text-[#e6edf3]">---</span>
         </div>
       </div>
     </div>
 
     <!-- 中段：カウントダウン見出し ＆ 超特大タイマー -->
-    <div class="flex-1 flex flex-col items-center justify-center min-h-0 overflow-hidden">
-      <div id="countdown-heading" class="px-4 py-1 rounded-full bg-black/50 border border-white/20 text-sm md:text-2xl font-black tracking-wide text-amber-300 mb-1 text-center shadow">スケジュールを設定してください</div>
-      <div id="main-timer" class="tabular-timer timer-size-normal font-extrabold tracking-tighter text-white drop-shadow-[0_6px_24px_rgba(0,0,0,0.65)] transition-all duration-200">--:--</div>
+    <div class="flex-1 flex flex-col items-center justify-center min-h-[160px] overflow-hidden">
+      <div id="countdown-heading" class="px-4 py-1 rounded-full bg-[#1b1f24] border border-[#2d333b] text-sm md:text-xl font-bold tracking-wide text-[#c9d1d9] mb-1.5 text-center">スケジュールを設定してください</div>
+      <div id="main-timer" class="tabular-timer timer-size-normal timer-size-split font-extrabold tracking-tighter text-[#f0f6fc] transition-all duration-200">--:--</div>
     </div>
 
     <!-- レンタルカート専用：前半・後半 個別7分タイマーパネル -->
-    <section id="rk-timer-panel" class="hidden bg-slate-950/80 border border-amber-400/40 rounded-2xl p-2 shrink-0 shadow-xl">
-      <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+    <section id="rk-timer-panel" class="hidden bg-[#1b1f24] border border-[#2d333b] rounded-xl p-2.5 shrink-0">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div class="flex items-center gap-2">
-          <span class="bg-amber-400 text-slate-950 text-[10px] font-black px-2 py-0.5 rounded">RENTAL KART</span>
-          <span class="text-xs font-black text-amber-200">個別7分タイマー（スタート時に押下）</span>
+          <span class="bg-[#d29922]/15 text-[#e3b341] border border-[#d29922]/30 text-[10px] font-bold px-2 py-0.5 rounded">RENTAL KART</span>
+          <span class="text-xs font-bold text-[#c9d1d9]">個別7分タイマー（スタート時に押下）</span>
         </div>
         <div class="flex items-center gap-2">
-          <label class="flex items-center gap-1 text-[11px] font-bold text-slate-200 cursor-pointer">
-            <input type="checkbox" id="rk-voice-toggle" onchange="rkVoiceEnabled = this.checked" class="w-3.5 h-3.5 accent-amber-400" checked>
+          <label class="flex items-center gap-1 text-[11px] font-bold text-[#8b949e] cursor-pointer">
+            <input type="checkbox" id="rk-voice-toggle" onchange="rkVoiceEnabled = this.checked" class="w-3.5 h-3.5 accent-[#2f81f7]" checked>
             <span>終了1分前・終了音声</span>
           </label>
-          <button onclick="toggleRkPanel(false)" class="text-[11px] text-slate-300 hover:text-white font-bold px-2 py-0.5 rounded bg-white/10">閉じる</button>
+          <button onclick="toggleRkPanel(false)" class="text-[11px] text-[#8b949e] hover:text-[#e6edf3] font-bold px-2 py-0.5 rounded bg-[#232830]">閉じる</button>
         </div>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-        <div id="rk-card-first" class="bg-slate-900/90 border-2 border-white/15 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2">
+        <div id="rk-card-first" class="bg-[#15181d] border border-[#2d333b] rounded-xl px-2.5 py-2 flex items-center justify-between gap-2">
           <div class="flex flex-col min-w-0">
             <div class="flex items-center gap-1.5">
-              <span class="text-xs md:text-sm font-black text-sky-300">前半 (7分)</span>
-              <span id="rk-count-first" class="hidden px-1.5 py-0.5 rounded-full bg-sky-900/80 border border-sky-400/40 text-[10px] font-black text-sky-200">0名</span>
-              <span id="rk-status-first" class="text-[10px] font-bold text-slate-400">待機中</span>
+              <span class="text-xs md:text-sm font-bold text-[#e6edf3]">前半 (7分)</span>
+              <span id="rk-count-first" class="hidden px-1.5 py-0.5 rounded bg-[#232830] border border-[#30363d] text-[10px] font-bold text-[#58a6ff]">0名</span>
+              <span id="rk-status-first" class="text-[10px] font-bold text-[#8b949e]">待機中</span>
             </div>
-            <div id="rk-display-first" class="tabular-timer text-2xl md:text-4xl font-black text-white">07:00</div>
+            <div id="rk-display-first" class="tabular-timer text-2xl md:text-4xl font-black text-[#e6edf3]">07:00</div>
           </div>
           <div class="flex items-center gap-1.5">
-            <button id="rk-btn-first" onclick="toggleRkTimer('first')" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 px-3 py-2 rounded-xl font-black text-xs md:text-sm text-white shadow min-w-[92px]">▶ スタート</button>
+            <button id="rk-btn-first" onclick="toggleRkTimer('first')" class="bg-[#238636] hover:bg-[#2ea043] active:scale-95 px-3 py-2 rounded-lg font-bold text-xs md:text-sm text-white min-w-[92px]">▶ スタート</button>
             <div class="flex flex-col gap-1">
-              <button onclick="resetRkTimer('first')" class="bg-slate-700 hover:bg-slate-600 px-2 py-0.5 rounded-lg text-[10px] font-black text-white">↺ 7分</button>
+              <button onclick="resetRkTimer('first')" class="bg-[#232830] hover:bg-[#30363d] border border-[#30363d] px-2 py-0.5 rounded text-[10px] font-bold text-[#c9d1d9]">↺ 7分</button>
               <div class="flex gap-1">
-                <button onclick="adjustRkTimer('first', -60)" class="bg-slate-800 hover:bg-slate-700 px-1.5 py-0.5 rounded text-[10px] font-bold">-1分</button>
-                <button onclick="adjustRkTimer('first', 60)" class="bg-slate-800 hover:bg-slate-700 px-1.5 py-0.5 rounded text-[10px] font-bold">+1分</button>
+                <button onclick="adjustRkTimer('first', -60)" class="bg-[#232830] hover:bg-[#30363d] px-1.5 py-0.5 rounded text-[10px] font-bold text-[#c9d1d9]">-1分</button>
+                <button onclick="adjustRkTimer('first', 60)" class="bg-[#232830] hover:bg-[#30363d] px-1.5 py-0.5 rounded text-[10px] font-bold text-[#c9d1d9]">+1分</button>
               </div>
             </div>
           </div>
         </div>
-        <div id="rk-card-second" class="bg-slate-900/90 border-2 border-white/15 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2">
+        <div id="rk-card-second" class="bg-[#15181d] border border-[#2d333b] rounded-xl px-2.5 py-2 flex items-center justify-between gap-2">
           <div class="flex flex-col min-w-0">
             <div class="flex items-center gap-1.5">
-              <span class="text-xs md:text-sm font-black text-amber-300">後半 (7分)</span>
-              <span id="rk-count-second" class="hidden px-1.5 py-0.5 rounded-full bg-amber-900/80 border border-amber-400/40 text-[10px] font-black text-amber-200">0名</span>
-              <span id="rk-status-second" class="text-[10px] font-bold text-slate-400">待機中</span>
+              <span class="text-xs md:text-sm font-bold text-[#e6edf3]">後半 (7分)</span>
+              <span id="rk-count-second" class="hidden px-1.5 py-0.5 rounded bg-[#232830] border border-[#30363d] text-[10px] font-bold text-[#e3b341]">0名</span>
+              <span id="rk-status-second" class="text-[10px] font-bold text-[#8b949e]">待機中</span>
             </div>
-            <div id="rk-display-second" class="tabular-timer text-2xl md:text-4xl font-black text-white">07:00</div>
+            <div id="rk-display-second" class="tabular-timer text-2xl md:text-4xl font-black text-[#e6edf3]">07:00</div>
           </div>
           <div class="flex items-center gap-1.5">
-            <button id="rk-btn-second" onclick="toggleRkTimer('second')" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 px-3 py-2 rounded-xl font-black text-xs md:text-sm text-white shadow min-w-[92px]">▶ スタート</button>
+            <button id="rk-btn-second" onclick="toggleRkTimer('second')" class="bg-[#238636] hover:bg-[#2ea043] active:scale-95 px-3 py-2 rounded-lg font-bold text-xs md:text-sm text-white min-w-[92px]">▶ スタート</button>
             <div class="flex flex-col gap-1">
-              <button onclick="resetRkTimer('second')" class="bg-slate-700 hover:bg-slate-600 px-2 py-0.5 rounded-lg text-[10px] font-black text-white">↺ 7分</button>
+              <button onclick="resetRkTimer('second')" class="bg-[#232830] hover:bg-[#30363d] border border-[#30363d] px-2 py-0.5 rounded text-[10px] font-bold text-[#c9d1d9]">↺ 7分</button>
               <div class="flex gap-1">
-                <button onclick="adjustRkTimer('second', -60)" class="bg-slate-800 hover:bg-slate-700 px-1.5 py-0.5 rounded text-[10px] font-bold">-1分</button>
-                <button onclick="adjustRkTimer('second', 60)" class="bg-slate-800 hover:bg-slate-700 px-1.5 py-0.5 rounded text-[10px] font-bold">+1分</button>
+                <button onclick="adjustRkTimer('second', -60)" class="bg-[#232830] hover:bg-[#30363d] px-1.5 py-0.5 rounded text-[10px] font-bold text-[#c9d1d9]">-1分</button>
+                <button onclick="adjustRkTimer('second', 60)" class="bg-[#232830] hover:bg-[#30363d] px-1.5 py-0.5 rounded text-[10px] font-bold text-[#c9d1d9]">+1分</button>
               </div>
             </div>
           </div>
@@ -167,202 +197,365 @@
     </section>
 
     <!-- 進捗バー -->
-    <div class="relative w-full bg-black/40 h-2.5 md:h-3.5 rounded-full overflow-hidden border border-white/15 shrink-0">
-      <div id="progress-bar" class="bg-emerald-400 h-full w-0 transition-all duration-300"></div>
+    <div class="relative w-full bg-[#1b1f24] h-2.5 md:h-3 rounded-full overflow-hidden border border-[#2d333b] shrink-0">
+      <div id="progress-bar" class="bg-[#2f81f7] h-full w-0 transition-all duration-300"></div>
       <div id="progress-ticks" class="absolute inset-0 pointer-events-none"></div>
     </div>
+    </div><!-- /左カラム：管制タイマー -->
+
+    <!-- 右カラム：センター情報パネル（直近3枠・確認👍・車両詳細・持込カート） -->
+    <aside id="center-side-panel" class="lg:col-span-5 min-h-0 lg:overflow-hidden flex flex-col"></aside>
   </main>
 
-  <!-- 4. 下部コントロールフッター（タブレットでも切れない固定バー） -->
-  <footer class="safe-footer bg-black/60 backdrop-blur-md border-t border-white/15 px-3 pt-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+  <!-- 4. 下部コントロールフッター（王道ダークテーマ） -->
+  <footer id="timer-footer" class="safe-footer bg-[#16191e]/95 backdrop-blur-md border-t border-[#2d333b] px-3 pt-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
     <div class="flex items-center gap-2 min-w-0 max-w-full md:max-w-[36%]">
-      <span class="px-2 py-0.5 rounded bg-white/10 text-[11px] font-black text-slate-300 shrink-0">NEXT</span>
-      <span id="next-slot-info" class="text-xs md:text-base font-black text-white truncate">次の走行枠はありません</span>
+      <span class="px-2 py-0.5 rounded bg-[#232830] border border-[#30363d] text-[11px] font-bold text-[#8b949e] shrink-0">NEXT</span>
+      <span id="next-slot-info" class="text-xs md:text-sm font-bold text-[#c9d1d9] truncate">次の走行枠はありません</span>
     </div>
     <div class="flex flex-wrap items-center gap-1.5">
-      <div class="flex items-center bg-slate-900/90 border border-white/15 rounded-xl p-1 gap-1">
-        <span class="text-[11px] font-bold text-sky-300 px-1.5">この枠</span>
-        <button onclick="shiftCurrentSlot(-1)" class="bg-slate-800 hover:bg-slate-700 active:scale-95 px-2.5 py-1 rounded-lg text-xs font-black">-1分</button>
-        <button onclick="shiftCurrentSlot(1)" class="bg-slate-800 hover:bg-slate-700 active:scale-95 px-2.5 py-1 rounded-lg text-xs font-black">+1分</button>
+      <div class="flex items-center bg-[#121417] border border-[#2d333b] rounded-lg p-1 gap-1">
+        <span class="text-[11px] font-bold text-[#8b949e] px-1.5">この枠</span>
+        <button onclick="shiftCurrentSlot(-1)" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] active:scale-95 px-2.5 py-1 rounded text-xs font-bold text-[#e6edf3]">-1分</button>
+        <button onclick="shiftCurrentSlot(1)" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] active:scale-95 px-2.5 py-1 rounded text-xs font-bold text-[#e6edf3]">+1分</button>
       </div>
-      <div class="flex items-center bg-slate-900/90 border border-white/15 rounded-xl p-1 gap-1">
-        <span class="text-[11px] font-bold text-amber-300 px-1.5">全体</span>
-        <button onclick="shiftAllSlots(-1)" class="bg-slate-800 hover:bg-slate-700 active:scale-95 px-2.5 py-1 rounded-lg text-xs font-black">-1分</button>
-        <button onclick="shiftAllSlots(1)" class="bg-slate-800 hover:bg-slate-700 active:scale-95 px-2.5 py-1 rounded-lg text-xs font-black">+1分</button>
+      <div class="flex items-center bg-[#121417] border border-[#2d333b] rounded-lg p-1 gap-1">
+        <span class="text-[11px] font-bold text-[#8b949e] px-1.5">全体</span>
+        <button onclick="shiftAllSlots(-1)" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] active:scale-95 px-2.5 py-1 rounded text-xs font-bold text-[#e6edf3]">-1分</button>
+        <button onclick="shiftAllSlots(1)" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] active:scale-95 px-2.5 py-1 rounded text-xs font-bold text-[#e6edf3]">+1分</button>
       </div>
-      <button id="reset-shift-btn" onclick="resetSlotShifts()" class="bg-slate-800 hover:bg-slate-700 active:scale-95 px-2.5 py-1.5 rounded-xl text-xs font-black border border-white/20 text-slate-300 transition">↺ ずらしリセット</button>
-      <button id="footer-sync-btn" onclick="syncFromGasNow(true)" class="bg-emerald-700 hover:bg-emerald-600 active:scale-95 px-2.5 py-1.5 rounded-xl text-xs font-black border border-emerald-400/40">🔄 即時同期</button>
+      <button id="reset-shift-btn" onclick="resetSlotShifts()" class="bg-[#1b1f24] hover:bg-[#262c34] active:scale-95 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-[#30363d] text-[#c9d1d9] transition">↺ リセット</button>
+      <button id="footer-sync-btn" onclick="syncFromGasNow(true)" class="bg-[#2f81f7] hover:bg-[#388bfd] active:scale-95 px-3 py-1.5 rounded-lg text-xs font-bold text-white">🔄 同期</button>
     </div>
   </footer>
 
-  <!-- モーダル1: 時刻合わせ -->
-  <div id="clock-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
-    <div class="bg-slate-900 border border-white/20 rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-4">
-      <div class="flex items-center justify-between border-b border-white/10 pb-3">
-        <h2 class="text-lg font-black">⏱️ マスター時計 同期・オフセット調整</h2>
-        <button onclick="closeModal('clock-modal')" class="text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+  <!-- 4-B. 別ビュー用コンテナ（受付 / カート小屋） -->
+  <section id="view-reception" class="hidden flex-1 overflow-y-auto px-3 py-3 md:px-5 bg-[#121417] min-h-0"></section>
+  <section id="view-kart" class="hidden flex-1 overflow-y-auto px-3 py-3 md:px-5 bg-[#121417] min-h-0"></section>
+
+  <!-- トースト通知 -->
+  <div id="v2-toast" class="hidden"></div>
+
+  <!-- モーダル4: 受付入力・編集モーダル -->
+  <div id="entry-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-3 z-50">
+    <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-xl w-full max-h-[92dvh] flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[#2d333b] px-5 py-3">
+        <h2 id="entry-modal-title" class="text-base md:text-lg font-bold text-[#e6edf3]">新規受付</h2>
+        <button onclick="closeModal('entry-modal')" class="text-[#8b949e] hover:text-[#e6edf3] text-xl font-bold px-2">✕</button>
       </div>
-      <div class="bg-black/50 rounded-xl p-4 text-center space-y-1 border border-white/10">
-        <div class="text-xs text-slate-400">補正後の管制時刻</div>
-        <div id="modal-clock-display" class="tabular-timer text-4xl font-black text-emerald-400">00:00:00.0</div>
-        <div id="modal-offset-display" class="text-xs text-amber-300 font-mono">オフセット: 0.0 秒</div>
+      <div class="p-4 md:p-5 overflow-y-auto space-y-4 text-sm">
+        <input type="hidden" id="entry-category-val" value="4輪" />
+
+        <div class="space-y-1">
+          <label class="text-xs font-bold text-[#8b949e]">走行枠（開始枠）</label>
+          <select id="entry-slot-select" onchange="V2.updateConflictWarning()" class="w-full bg-[#121417] border border-[#30363d] rounded-lg px-3 py-2 text-sm font-bold text-[#e6edf3]"></select>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="text-xs font-bold text-[#8b949e]">枠種別</label>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button type="button" id="cat-btn-4輪" onclick="V2.setEntryCategory('4輪')" class="px-2.5 py-2 rounded-lg text-xs font-bold bg-[#2f81f7] text-white">4輪</button>
+            <button type="button" id="cat-btn-MOSKIN" onclick="V2.setEntryCategory('MOSKIN')" class="px-2.5 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">MOSKIN</button>
+            <button type="button" id="cat-btn-なんでも" onclick="V2.setEntryCategory('なんでも')" class="px-2.5 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">なんでも</button>
+            <button type="button" id="cat-btn-持込カート" onclick="V2.setEntryCategory('持込カート')" class="px-2.5 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">持込カート</button>
+            <button type="button" id="cat-btn-レンタルカート" onclick="V2.setEntryCategory('レンタルカート')" class="px-2.5 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">レンタルカート</button>
+            <button type="button" id="cat-btn-貸切" onclick="V2.setEntryCategory('貸切')" class="px-2.5 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">貸切</button>
+          </div>
+        </div>
+
+        <div id="entry-conflict-warn" class="hidden bg-[#d29922]/15 border border-[#d29922]/40 text-[#e3b341] rounded-lg px-3 py-2 text-xs font-bold"></div>
+
+        <!-- 台数 / 人数（RK以外） -->
+        <div id="field-count-wrap" class="flex items-center justify-between bg-[#15181d] border border-[#2d333b] rounded-lg p-3">
+          <div class="flex items-center gap-2">
+            <span id="field-count-label" class="text-xs font-bold text-[#c9d1d9]">台数</span>
+            <span id="field-count-fixed-badge" class="hidden px-2 py-0.5 rounded bg-[#d29922]/15 border border-[#d29922]/35 text-[10px] font-bold text-[#e3b341]">1台固定</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="V2.stepInput('entry-count', -1, 1, 30)" class="w-9 h-9 rounded-lg bg-[#232830] hover:bg-[#30363d] border border-[#30363d] font-bold text-lg text-[#e6edf3]">−</button>
+            <input type="number" id="entry-count" min="1" max="30" value="1" class="w-16 text-center bg-[#121417] border border-[#30363d] rounded-lg py-1.5 text-base font-bold text-[#e6edf3]" />
+            <button type="button" onclick="V2.stepInput('entry-count', 1, 1, 30)" class="w-9 h-9 rounded-lg bg-[#232830] hover:bg-[#30363d] border border-[#30363d] font-bold text-lg text-[#e6edf3]">＋</button>
+          </div>
+        </div>
+
+        <!-- RK専用（前半 / 後半） -->
+        <div id="field-rk-wrap" class="hidden grid grid-cols-2 gap-2">
+          <div class="bg-[#15181d] border border-[#2d333b] rounded-lg p-3 space-y-2 text-center">
+            <div class="text-xs font-bold text-[#8b949e]">前半 (RK) 人数</div>
+            <div class="flex items-center justify-center gap-2">
+              <button type="button" onclick="V2.stepInput('entry-rk1', -1, 0, 20)" class="w-8 h-8 rounded-lg bg-[#232830] hover:bg-[#30363d] font-bold">−</button>
+              <input type="number" id="entry-rk1" min="0" max="20" value="1" class="w-14 text-center bg-[#121417] border border-[#30363d] rounded-lg py-1 font-bold text-[#e6edf3]" />
+              <button type="button" onclick="V2.stepInput('entry-rk1', 1, 0, 20)" class="w-8 h-8 rounded-lg bg-[#232830] hover:bg-[#30363d] font-bold">＋</button>
+            </div>
+          </div>
+          <div class="bg-[#15181d] border border-[#2d333b] rounded-lg p-3 space-y-2 text-center">
+            <div class="text-xs font-bold text-[#8b949e]">後半 (RK) 人数</div>
+            <div class="flex items-center justify-center gap-2">
+              <button type="button" onclick="V2.stepInput('entry-rk2', -1, 0, 20)" class="w-8 h-8 rounded-lg bg-[#232830] hover:bg-[#30363d] font-bold">−</button>
+              <input type="number" id="entry-rk2" min="0" max="20" value="0" class="w-14 text-center bg-[#121417] border border-[#30363d] rounded-lg py-1 font-bold text-[#e6edf3]" />
+              <button type="button" onclick="V2.stepInput('entry-rk2', 1, 0, 20)" class="w-8 h-8 rounded-lg bg-[#232830] hover:bg-[#30363d] font-bold">＋</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 持込カート専用 -->
+        <div id="field-pass-wrap" class="hidden space-y-3 bg-[#15181d] border border-[#2d333b] rounded-lg p-3">
+          <div class="grid grid-cols-2 gap-2">
+            <div class="space-y-1">
+              <label class="text-xs font-bold text-[#8b949e]">走行プラン</label>
+              <select id="entry-pass-plan" class="w-full bg-[#121417] border border-[#30363d] rounded-lg px-2.5 py-2 text-xs font-bold text-[#e6edf3]">
+                <option value="1日">1日（1枠おき自動展開）</option>
+                <option value="午前">午前（午前⑦まで1枠おき）</option>
+                <option value="午後">午後（午後⑨まで1枠おき）</option>
+                <option value="">単発（この枠のみ）</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs font-bold text-[#8b949e]">ゼッケン番号（空ならなし）</label>
+              <input type="text" id="entry-bib-no" placeholder="例: 7, 12" class="w-full bg-[#121417] border border-[#30363d] rounded-lg px-3 py-2 text-xs font-bold text-[#e6edf3]" />
+            </div>
+          </div>
+          <div class="space-y-1">
+            <label class="text-xs font-bold text-[#8b949e]">走行終了枠（途中終了する場合のみ）</label>
+            <select id="entry-end-slot" class="w-full bg-[#121417] border border-[#30363d] rounded-lg px-2.5 py-2 text-xs font-bold text-[#e6edf3]"></select>
+          </div>
+        </div>
+
+        <!-- 4輪系専用（新規人数） -->
+        <div id="field-4w-wrap" class="flex items-center justify-between bg-[#15181d] border border-[#2d333b] rounded-lg p-3">
+          <span class="text-xs font-bold text-[#c9d1d9]">新規の人数</span>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="V2.stepInput('entry-new-count', -1, 0, 20)" class="w-8 h-8 rounded-lg bg-[#232830] hover:bg-[#30363d] font-bold">−</button>
+            <input type="number" id="entry-new-count" min="0" max="20" value="0" class="w-14 text-center bg-[#121417] border border-[#30363d] rounded-lg py-1 font-bold text-[#f85149]" />
+            <button type="button" onclick="V2.stepInput('entry-new-count', 1, 0, 20)" class="w-8 h-8 rounded-lg bg-[#232830] hover:bg-[#30363d] font-bold">＋</button>
+          </div>
+        </div>
+
+        <!-- 計測器（台数＋番号） -->
+        <div id="field-transponder-wrap" class="grid grid-cols-1 md:grid-cols-2 gap-2 bg-[#15181d] border border-[#2d333b] rounded-lg p-3">
+          <div id="field-transponder-count-wrap" class="flex items-center justify-between">
+            <span class="text-xs font-bold text-[#c9d1d9]">計測器の数</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="V2.stepInput('entry-transponder-count', -1, 0, 20)" class="w-8 h-8 rounded-lg bg-[#232830] hover:bg-[#30363d] font-bold">−</button>
+              <input type="number" id="entry-transponder-count" min="0" max="20" value="0" class="w-12 text-center bg-[#121417] border border-[#30363d] rounded-lg py-1 font-bold text-[#e6edf3]" />
+              <button type="button" onclick="V2.stepInput('entry-transponder-count', 1, 0, 20)" class="w-8 h-8 rounded-lg bg-[#232830] hover:bg-[#30363d] font-bold">＋</button>
+            </div>
+          </div>
+          <div id="field-transponder-no-wrap" class="space-y-1">
+            <label class="text-[11px] font-bold text-[#8b949e]">計測器番号（空ならなし）</label>
+            <input type="text" id="entry-transponder-no" placeholder="例: 12, 15" class="w-full bg-[#121417] border border-[#30363d] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#e6edf3]" />
+          </div>
+        </div>
+
+        <!-- 車種・備考 -->
+        <div id="field-carinfo-wrap" class="space-y-1">
+          <label class="text-xs font-bold text-[#8b949e]">車種・色・備考（まとめ入力可）</label>
+          <input type="text" id="entry-car-info" placeholder="例: GR86白, ロードスター赤" class="w-full bg-[#121417] border border-[#30363d] rounded-lg px-3 py-2 text-sm font-bold text-[#e6edf3]" />
+        </div>
+      </div>
+      <div class="border-t border-[#2d333b] px-5 py-3 flex justify-end gap-2">
+        <button onclick="closeModal('entry-modal')" class="px-4 py-2 rounded-lg bg-[#232830] hover:bg-[#30363d] font-bold text-xs text-[#c9d1d9]">キャンセル</button>
+        <button id="entry-submit-btn" onclick="V2.submitEntryModal()" class="px-6 py-2 rounded-lg bg-[#2f81f7] hover:bg-[#388bfd] font-bold text-sm text-white">保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル5: スタッフパスコード認証 -->
+  <div id="pin-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-[70]">
+    <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-[#2d333b] pb-2">
+        <h2 class="text-base font-bold text-[#e6edf3]">🔑 スタッフパスコード</h2>
+        <button onclick="V2.closePinModal(true)" class="text-[#8b949e] hover:text-[#e6edf3] text-lg font-bold px-2">✕</button>
+      </div>
+      <p class="text-xs text-[#8b949e]">受付の登録・修正・確認操作を行うためパスコードを入力してください（一度入力するとこの端末に保存されます）。</p>
+      <div id="pin-error-msg" class="hidden text-xs font-bold text-[#f85149] bg-[#da3633]/15 border border-[#da3633]/40 rounded-lg px-3 py-2"></div>
+      <input type="password" inputmode="numeric" id="pin-input" onkeydown="if(event.key==='Enter') V2.submitPinModal()" placeholder="パスコードを入力" class="w-full bg-[#121417] border border-[#30363d] rounded-lg px-4 py-3 text-center text-xl font-mono font-bold tracking-widest text-[#e6edf3]" />
+      <div class="flex justify-end gap-2">
+        <button onclick="V2.closePinModal(true)" class="px-4 py-2 rounded-lg bg-[#232830] text-xs font-bold text-[#c9d1d9]">キャンセル</button>
+        <button onclick="V2.submitPinModal()" class="px-5 py-2 rounded-lg bg-[#2f81f7] hover:bg-[#388bfd] text-white text-xs font-bold">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル6: 走行会プリセット読込 -->
+  <div id="preset-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-lg w-full max-h-[85dvh] flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[#2d333b] px-5 py-3">
+        <h2 class="text-base font-bold text-[#e6edf3]">🏁 走行会プリセット読込</h2>
+        <button onclick="closeModal('preset-modal')" class="text-[#8b949e] hover:text-[#e6edf3] text-xl font-bold px-2">✕</button>
+      </div>
+      <div id="preset-list-container" class="p-4 overflow-y-auto space-y-2 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- モーダル1: 時刻合わせ -->
+  <div id="clock-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-lg w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-[#2d333b] pb-3">
+        <h2 class="text-base font-bold text-[#e6edf3]">⏱️ マスター時計 同期・オフセット調整</h2>
+        <button onclick="closeModal('clock-modal')" class="text-[#8b949e] hover:text-[#e6edf3] text-xl font-bold px-2">✕</button>
+      </div>
+      <div class="bg-[#121417] rounded-xl p-4 text-center space-y-1 border border-[#2d333b]">
+        <div class="text-xs text-[#8b949e]">補正後の管制時刻</div>
+        <div id="modal-clock-display" class="tabular-timer text-4xl font-black text-[#e6edf3]">00:00:00.0</div>
+        <div id="modal-offset-display" class="text-xs text-[#8b949e] font-mono">オフセット: 0.0 秒</div>
       </div>
       <div class="grid grid-cols-4 gap-2">
-        <button onclick="adjustOffset(-1000)" class="bg-slate-800 hover:bg-slate-700 py-2.5 rounded-xl font-black text-sm">-1.0秒</button>
-        <button onclick="adjustOffset(-100)" class="bg-slate-800 hover:bg-slate-700 py-2.5 rounded-xl font-black text-sm">-0.1秒</button>
-        <button onclick="adjustOffset(100)" class="bg-slate-800 hover:bg-slate-700 py-2.5 rounded-xl font-black text-sm">+0.1秒</button>
-        <button onclick="adjustOffset(1000)" class="bg-slate-800 hover:bg-slate-700 py-2.5 rounded-xl font-black text-sm">+1.0秒</button>
+        <button onclick="adjustOffset(-1000)" class="bg-[#232830] hover:bg-[#30363d] border border-[#30363d] py-2.5 rounded-lg font-bold text-sm text-[#e6edf3]">-1.0秒</button>
+        <button onclick="adjustOffset(-100)" class="bg-[#232830] hover:bg-[#30363d] border border-[#30363d] py-2.5 rounded-lg font-bold text-sm text-[#e6edf3]">-0.1秒</button>
+        <button onclick="adjustOffset(100)" class="bg-[#232830] hover:bg-[#30363d] border border-[#30363d] py-2.5 rounded-lg font-bold text-sm text-[#e6edf3]">+0.1秒</button>
+        <button onclick="adjustOffset(1000)" class="bg-[#232830] hover:bg-[#30363d] border border-[#30363d] py-2.5 rounded-lg font-bold text-sm text-[#e6edf3]">+1.0秒</button>
       </div>
       <div class="flex gap-2">
-        <button onclick="syncZeroSeconds()" class="flex-1 bg-amber-500 hover:bg-amber-400 text-slate-950 py-2.5 rounded-xl font-black text-sm">🎯 時報「00秒」ジャスト同期</button>
-        <button onclick="resetOffset()" class="bg-slate-800 hover:bg-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm">リセット</button>
+        <button onclick="syncZeroSeconds()" class="flex-1 bg-[#2f81f7] hover:bg-[#388bfd] text-white py-2.5 rounded-lg font-bold text-sm">🎯 時報「00秒」ジャスト同期</button>
+        <button onclick="resetOffset()" class="bg-[#232830] hover:bg-[#30363d] border border-[#30363d] px-4 py-2.5 rounded-lg font-bold text-sm text-[#c9d1d9]">リセット</button>
       </div>
     </div>
   </div>
 
   <!-- モーダル2: 音声・セリフ・VOICEVOX設定 -->
-  <div id="voice-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
-    <div class="bg-slate-900 border border-white/20 rounded-2xl max-w-4xl w-full max-h-[90dvh] flex flex-col shadow-2xl">
-      <div class="flex items-center justify-between border-b border-white/10 px-5 py-3">
-        <h2 class="text-lg font-black">🎙️ 音声アナウンス仕様・枠種別呼称・VOICEVOX設定</h2>
-        <button onclick="closeModal('voice-modal')" class="text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+  <div id="voice-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-4xl w-full max-h-[90dvh] flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[#2d333b] px-5 py-3">
+        <h2 class="text-base font-bold text-[#e6edf3]">🎙️ 音声アナウンス仕様・枠種別呼称・VOICEVOX設定</h2>
+        <button onclick="closeModal('voice-modal')" class="text-[#8b949e] hover:text-[#e6edf3] text-xl font-bold px-2">✕</button>
       </div>
       <div class="p-5 overflow-y-auto space-y-6 text-sm">
-        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-800/70 p-3 rounded-xl border border-white/10">
-          <label class="flex items-center gap-2 font-bold cursor-pointer">
-            <input type="checkbox" id="chime-toggle" onchange="useChime = this.checked" class="w-4 h-4 accent-emerald-500" checked>
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-[#15181d] p-3 rounded-lg border border-[#2d333b]">
+          <label class="flex items-center gap-2 font-bold cursor-pointer text-[#e6edf3]">
+            <input type="checkbox" id="chime-toggle" onchange="useChime = this.checked" class="w-4 h-4 accent-[#2f81f7]" checked>
             <span>アナウンス前に予告チャイム音（ピンポン）を鳴らす</span>
           </label>
-          <button onclick="resetVoiceConfigToDefault()" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-bold">初期値に戻す</button>
+          <button onclick="resetVoiceConfigToDefault()" class="text-xs bg-[#232830] hover:bg-[#30363d] border border-[#30363d] px-3 py-1.5 rounded-lg font-bold text-[#c9d1d9]">初期値に戻す</button>
         </div>
         <div class="space-y-2">
-          <h3 class="font-black text-amber-300">① アナウンスのタイミング・セリフ・VOICEVOX音声ファイル</h3>
+          <h3 class="font-bold text-[#c9d1d9]">① アナウンスのタイミング・セリフ・VOICEVOX音声ファイル</h3>
           <div id="announcement-rules-list" class="space-y-2"></div>
         </div>
         <div class="space-y-2">
           <div class="flex items-center justify-between">
-            <h3 class="font-black text-sky-300">② 枠種別の読み替え辞書 ＆ 終了アナウンス有無（持込カート優先）</h3>
-            <button onclick="addCategoryRow()" class="bg-sky-700 hover:bg-sky-600 px-3 py-1 rounded-lg text-xs font-bold">＋ 追加</button>
+            <h3 class="font-bold text-[#c9d1d9]">② 枠種別の読み替え辞書 ＆ 終了アナウンス有無（持込カート優先）</h3>
+            <button onclick="addCategoryRow()" class="bg-[#232830] hover:bg-[#30363d] border border-[#30363d] px-3 py-1 rounded-lg text-xs font-bold text-[#e6edf3]">＋ 追加</button>
           </div>
           <div id="category-config-list" class="space-y-2"></div>
         </div>
       </div>
-      <div class="border-t border-white/10 px-5 py-3 flex justify-end">
-        <button onclick="saveVoiceAndCategoryConfig()" class="bg-emerald-600 hover:bg-emerald-500 px-5 py-2 rounded-xl font-black text-sm">設定を保存して閉じる</button>
+      <div class="border-t border-[#2d333b] px-5 py-3 flex justify-end">
+        <button onclick="saveVoiceAndCategoryConfig()" class="bg-[#2f81f7] hover:bg-[#388bfd] px-5 py-2 rounded-lg font-bold text-sm text-white">設定を保存して閉じる</button>
       </div>
     </div>
   </div>
 
   <!-- モーダル3: 枠設定 / 入出力 / スプレッドシート連携 -->
-  <div id="schedule-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
-    <div class="bg-slate-900 border border-white/20 rounded-2xl max-w-5xl w-full max-h-[90dvh] flex flex-col shadow-2xl">
-      <div class="flex flex-wrap items-center justify-between border-b border-white/10 px-5 py-3 gap-2">
-        <h2 class="text-lg font-black">📋 スケジュール管理 ＆ スプレッドシート連携</h2>
+  <div id="schedule-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-5xl w-full max-h-[90dvh] flex flex-col shadow-2xl">
+      <div class="flex flex-wrap items-center justify-between border-b border-[#2d333b] px-5 py-3 gap-2">
+        <h2 class="text-base font-bold text-[#e6edf3]">📋 スケジュール管理 ＆ スプレッドシート連携</h2>
         <div class="flex items-center gap-2">
-          <div id="clear-confirm-box" class="hidden items-center gap-1 bg-rose-950 border border-rose-500 px-2.5 py-1 rounded-xl">
-            <span class="text-xs font-bold text-rose-200">全枠を削除しますか？</span>
-            <button onclick="executeClearAllSlots()" class="bg-rose-600 hover:bg-rose-500 px-2.5 py-1 rounded-lg text-xs font-black">はい、全削除</button>
-            <button onclick="hideClearConfirm()" class="bg-slate-700 hover:bg-slate-600 px-2 py-1 rounded-lg text-xs font-bold">キャンセル</button>
+          <div id="clear-confirm-box" class="hidden items-center gap-1 bg-[#15181d] border border-[#da3633]/60 px-2.5 py-1 rounded-lg">
+            <span class="text-xs font-bold text-[#f85149]">全枠を削除しますか？</span>
+            <button onclick="executeClearAllSlots()" class="bg-[#da3633] hover:bg-[#f85149] px-2.5 py-1 rounded text-xs font-bold text-white">はい、全削除</button>
+            <button onclick="hideClearConfirm()" class="bg-[#232830] hover:bg-[#30363d] px-2 py-1 rounded text-xs font-bold text-[#c9d1d9]">キャンセル</button>
           </div>
-          <button id="clear-all-btn" onclick="showClearConfirm()" class="bg-rose-700 hover:bg-rose-600 px-3 py-1.5 rounded-xl text-xs font-black border border-rose-400/40">🗑️ 一括削除</button>
-          <button onclick="closeModal('schedule-modal')" class="text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+          <button id="clear-all-btn" onclick="showClearConfirm()" class="bg-[#232830] hover:bg-[#da3633]/20 px-3 py-1.5 rounded-lg text-xs font-bold border border-[#30363d] text-[#f85149]">🗑️ 一括削除</button>
+          <button onclick="closeModal('schedule-modal')" class="text-[#8b949e] hover:text-[#e6edf3] text-xl font-bold px-2">✕</button>
         </div>
       </div>
 
-      <div class="flex border-b border-white/10 px-5 pt-2 gap-2 bg-slate-950/40">
-        <button id="tab-btn-list" onclick="switchScheduleTab('list')" class="px-4 py-2 rounded-t-xl font-black text-xs md:text-sm bg-slate-800 text-white border-t border-x border-white/15">1. 枠一覧・編集</button>
-        <button id="tab-btn-io" onclick="switchScheduleTab('io')" class="px-4 py-2 rounded-t-xl font-black text-xs md:text-sm text-slate-400 hover:text-white">2. コピペ / CSV・JSON</button>
-        <button id="tab-btn-sheet" onclick="switchScheduleTab('sheet')" class="px-4 py-2 rounded-t-xl font-black text-xs md:text-sm text-emerald-400 hover:text-emerald-300">3. スプレッドシート連携</button>
+      <div class="flex border-b border-[#2d333b] px-5 pt-2 gap-2 bg-[#15181d]">
+        <button id="tab-btn-list" onclick="switchScheduleTab('list')" class="px-4 py-2 rounded-t-lg font-bold text-xs md:text-sm bg-[#1b1f24] text-[#e6edf3] border-t border-x border-[#2d333b]">1. 枠一覧・編集</button>
+        <button id="tab-btn-io" onclick="switchScheduleTab('io')" class="px-4 py-2 rounded-t-lg font-bold text-xs md:text-sm text-[#8b949e] hover:text-[#e6edf3]">2. コピペ / CSV・JSON</button>
+        <button id="tab-btn-sheet" onclick="switchScheduleTab('sheet')" class="px-4 py-2 rounded-t-lg font-bold text-xs md:text-sm text-[#58a6ff] hover:text-[#79c0ff]">3. スプレッドシート連携</button>
       </div>
 
       <div class="p-5 overflow-y-auto flex-1 space-y-4 text-sm">
         <div id="sched-tab-list" class="space-y-3">
-          <div class="bg-amber-950/30 border border-amber-500/30 rounded-xl p-3 flex flex-wrap items-center gap-3">
-            <span class="text-xs font-black text-amber-300">🏁 走行会イベント名:</span>
-            <input type="text" id="event-name-input" oninput="setEventName(this.value)" placeholder="走行会シートのB1セルから自動取得されます" class="flex-1 bg-slate-950 border border-white/20 rounded-lg px-3 py-1.5 text-xs font-bold text-white" />
+          <div class="bg-[#15181d] border border-[#2d333b] rounded-lg p-3 flex flex-wrap items-center gap-3">
+            <span class="text-xs font-bold text-[#8b949e]">🏁 走行会イベント名:</span>
+            <input type="text" id="event-name-input" oninput="setEventName(this.value)" placeholder="走行会シートのB1セルから自動取得されます" class="flex-1 bg-[#121417] border border-[#30363d] rounded-lg px-3 py-1.5 text-xs font-bold text-[#e6edf3]" />
           </div>
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs text-slate-400">連続結合されたカート枠は1行にまとまって表示されます。</span>
-            <button onclick="addEmptySlot()" class="bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-xl text-xs font-black">＋ 1件追加</button>
+            <span class="text-xs text-[#8b949e]">連続結合されたカート枠は1行にまとまって表示されます。</span>
+            <button onclick="addEmptySlot()" class="bg-[#2f81f7] hover:bg-[#388bfd] px-3 py-1.5 rounded-lg text-xs font-bold text-white">＋ 1件追加</button>
           </div>
           <div id="slot-list-container" class="space-y-1.5"></div>
         </div>
 
         <div id="sched-tab-io" class="hidden space-y-4">
-          <div class="bg-slate-800/60 border border-white/10 rounded-xl p-4 space-y-3">
-            <h3 class="font-black text-amber-300">📋 テキスト貼り付け（CSV / JSON両対応）</h3>
-            <textarea id="paste-textarea" rows="5" class="w-full bg-slate-950 border border-white/20 rounded-xl p-3 font-mono text-xs text-white" placeholder="A,1本目,09:30,09:42&#10;またはJSONテキストをそのまま貼り付け"></textarea>
+          <div class="bg-[#15181d] border border-[#2d333b] rounded-xl p-4 space-y-3">
+            <h3 class="font-bold text-[#e6edf3]">📋 テキスト貼り付け（CSV / JSON両対応）</h3>
+            <textarea id="paste-textarea" rows="5" class="w-full bg-[#121417] border border-[#30363d] rounded-lg p-3 font-mono text-xs text-[#e6edf3]" placeholder="A,1本目,09:30,09:42&#10;またはJSONテキストをそのまま貼り付け"></textarea>
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <label class="flex items-center gap-2 text-xs font-bold cursor-pointer text-emerald-300">
-                <input type="checkbox" id="paste-skip-empty" class="w-4 h-4 accent-emerald-500">
+              <label class="flex items-center gap-2 text-xs font-bold cursor-pointer text-[#c9d1d9]">
+                <input type="checkbox" id="paste-skip-empty" class="w-4 h-4 accent-[#2f81f7]">
                 <span>「受付なし」および非走行枠を除外して取り込む</span>
               </label>
               <div class="flex gap-2">
-                <button onclick="importFromText('replace')" class="bg-emerald-600 hover:bg-emerald-500 px-4 py-2 rounded-xl font-black text-xs">上書き反映</button>
-                <button onclick="importFromText('append')" class="bg-sky-700 hover:bg-sky-600 px-4 py-2 rounded-xl font-bold text-xs">追加</button>
+                <button onclick="importFromText('replace')" class="bg-[#2f81f7] hover:bg-[#388bfd] px-4 py-2 rounded-lg font-bold text-xs text-white">上書き反映</button>
+                <button onclick="importFromText('append')" class="bg-[#232830] hover:bg-[#30363d] border border-[#30363d] px-4 py-2 rounded-lg font-bold text-xs text-[#e6edf3]">追加</button>
               </div>
             </div>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="bg-slate-800/60 border border-white/10 rounded-xl p-4 space-y-3">
-              <h3 class="font-black text-sky-300">📂 ファイル読み込み</h3>
-              <input type="file" id="file-input" accept=".csv,.json,.txt" class="text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-700 file:text-white file:font-bold" />
+            <div class="bg-[#15181d] border border-[#2d333b] rounded-xl p-4 space-y-3">
+              <h3 class="font-bold text-[#e6edf3]">📂 ファイル読み込み</h3>
+              <input type="file" id="file-input" accept=".csv,.json,.txt" class="text-xs text-[#8b949e] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[#30363d] file:bg-[#232830] file:text-[#e6edf3] file:font-bold" />
               <div class="flex gap-2">
-                <button onclick="importFromFile('replace')" class="bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-lg text-xs font-bold">上書き</button>
-                <button onclick="importFromFile('append')" class="bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg text-xs font-bold">追加</button>
+                <button onclick="importFromFile('replace')" class="bg-[#2f81f7] hover:bg-[#388bfd] px-3 py-1.5 rounded-lg text-xs font-bold text-white">上書き</button>
+                <button onclick="importFromFile('append')" class="bg-[#232830] hover:bg-[#30363d] border border-[#30363d] px-3 py-1.5 rounded-lg text-xs font-bold text-[#c9d1d9]">追加</button>
               </div>
             </div>
-            <div class="bg-slate-800/60 border border-white/10 rounded-xl p-4 space-y-3">
-              <h3 class="font-black text-emerald-300">💾 ファイル保存</h3>
+            <div class="bg-[#15181d] border border-[#2d333b] rounded-xl p-4 space-y-3">
+              <h3 class="font-bold text-[#e6edf3]">💾 ファイル保存</h3>
               <div class="flex gap-2">
-                <button onclick="exportCSV()" class="bg-emerald-700 hover:bg-emerald-600 px-4 py-2 rounded-lg text-xs font-black">CSV保存</button>
-                <button onclick="exportJSON()" class="bg-indigo-700 hover:bg-indigo-600 px-4 py-2 rounded-lg text-xs font-black">JSON保存</button>
+                <button onclick="exportCSV()" class="bg-[#232830] hover:bg-[#30363d] border border-[#30363d] px-4 py-2 rounded-lg text-xs font-bold text-[#e6edf3]">CSV保存</button>
+                <button onclick="exportJSON()" class="bg-[#232830] hover:bg-[#30363d] border border-[#30363d] px-4 py-2 rounded-lg text-xs font-bold text-[#e6edf3]">JSON保存</button>
               </div>
             </div>
           </div>
         </div>
 
         <div id="sched-tab-sheet" class="hidden space-y-4">
-          <div class="bg-slate-800/80 border border-white/15 rounded-xl p-4 flex flex-wrap items-center justify-between gap-2">
+          <div class="bg-[#15181d] border border-[#2d333b] rounded-xl p-4 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="font-black text-white text-sm">🔄 読み取るシートのモード選択</h3>
-              <p class="text-xs text-slate-300">「一般営業」は総合シート（持込カート優先・連続カート枠結合）、「走行会」は走行会シートを取得します。</p>
+              <h3 class="font-bold text-[#e6edf3] text-sm">🔄 読み取るシートのモード選択</h3>
+              <p class="text-xs text-[#8b949e]">「一般営業」は総合シート（持込カート優先・連続カート枠結合）、「走行会」は走行会シートを取得します。</p>
             </div>
-            <div class="flex items-center bg-slate-950 border border-white/20 rounded-xl p-1 gap-1">
-              <button id="modal-mode-normal" onclick="switchOperationMode('normal')" class="px-4 py-1.5 rounded-lg text-xs font-black bg-emerald-600 text-white">🏢 一般営業</button>
-              <button id="modal-mode-event" onclick="switchOperationMode('event')" class="px-4 py-1.5 rounded-lg text-xs font-black text-slate-400 hover:text-white">🏁 走行会</button>
+            <div class="flex items-center bg-[#121417] border border-[#2d333b] rounded-lg p-1 gap-1">
+              <button id="modal-mode-normal" onclick="switchOperationMode('normal')" class="px-4 py-1.5 rounded-md text-xs font-bold bg-[#2f81f7] text-white">一般営業</button>
+              <button id="modal-mode-event" onclick="switchOperationMode('event')" class="px-4 py-1.5 rounded-md text-xs font-bold text-[#8b949e] hover:text-[#e6edf3]">走行会</button>
             </div>
           </div>
 
-          <div class="bg-emerald-950/40 border border-emerald-500/30 rounded-xl p-4 space-y-3">
-            <h3 class="font-black text-emerald-300">🔗 スプレッドシート自動連携 (GAS Web App URL)</h3>
+          <div class="bg-[#15181d] border border-[#2d333b] rounded-xl p-4 space-y-3">
+            <h3 class="font-bold text-[#e6edf3]">🔗 スプレッドシート自動連携 (GAS Web App URL)</h3>
             <div class="flex flex-col md:flex-row gap-2">
-              <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/xxxxxx/exec" class="flex-1 bg-slate-950 border border-white/20 rounded-xl px-3 py-2 text-xs font-mono text-white" />
-              <button onclick="syncFromGasNow(false)" class="bg-emerald-600 hover:bg-emerald-500 px-4 py-2 rounded-xl font-black text-xs shrink-0">🔄 今すぐ同期</button>
-              <button id="auto-sync-btn" onclick="toggleAutoSync()" class="bg-amber-500 text-slate-950 px-4 py-2 rounded-xl font-black text-xs shrink-0">⏱️ 30秒自動同期: ON</button>
+              <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/xxxxxx/exec" class="flex-1 bg-[#121417] border border-[#30363d] rounded-lg px-3 py-2 text-xs font-mono text-[#e6edf3]" />
+              <button onclick="syncFromGasNow(false)" class="bg-[#2f81f7] hover:bg-[#388bfd] px-4 py-2 rounded-lg font-bold text-xs text-white shrink-0">🔄 今すぐ同期</button>
+              <button id="auto-sync-btn" onclick="toggleAutoSync()" class="bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-[#e6edf3] px-4 py-2 rounded-lg font-bold text-xs shrink-0">⏱️ 30秒自動同期: ON</button>
             </div>
-            <div class="pt-2 space-y-1.5 border-t border-emerald-500/20">
-              <label class="flex items-center gap-2 text-xs font-bold text-emerald-200 cursor-pointer">
-                <input type="checkbox" id="merge-kart-toggle" onchange="toggleMergeKartSetting(this.checked)" class="w-4 h-4 accent-emerald-400" checked>
+            <div class="pt-2 space-y-1.5 border-t border-[#2d333b]">
+              <label class="flex items-center gap-2 text-xs font-bold text-[#c9d1d9] cursor-pointer">
+                <input type="checkbox" id="merge-kart-toggle" onchange="toggleMergeKartSetting(this.checked)" class="w-4 h-4 accent-[#2f81f7]" checked>
                 <span>【一般営業時】連続するカート枠（持込カート・カート枠化）をインターバル込みで1つの長い枠に結合する</span>
               </label>
-              <label class="flex items-center gap-2 text-xs font-bold text-amber-200 cursor-pointer">
-                <input type="checkbox" id="sync-skip-empty-toggle" onchange="toggleSkipEmptySetting(this.checked)" class="w-4 h-4 accent-amber-400" checked>
+              <label class="flex items-center gap-2 text-xs font-bold text-[#c9d1d9] cursor-pointer">
+                <input type="checkbox" id="sync-skip-empty-toggle" onchange="toggleSkipEmptySetting(this.checked)" class="w-4 h-4 accent-[#2f81f7]" checked>
                 <span>【一般営業時】「受付なし」の枠を除外し、受付済みの枠のみ表示</span>
               </label>
-              <label class="flex items-center gap-2 text-xs font-bold text-sky-200 cursor-pointer">
-                <input type="checkbox" id="sync-skip-nonrun-toggle" onchange="toggleSkipNonRunSetting(this.checked)" class="w-4 h-4 accent-sky-400" checked>
+              <label class="flex items-center gap-2 text-xs font-bold text-[#c9d1d9] cursor-pointer">
+                <input type="checkbox" id="sync-skip-nonrun-toggle" onchange="toggleSkipNonRunSetting(this.checked)" class="w-4 h-4 accent-[#2f81f7]" checked>
                 <span>【走行会時】「受付・開会式・説明・休憩・閉会式」等の非走行行を除外</span>
               </label>
-              <div id="sync-status-msg" class="text-xs text-amber-300 font-bold pt-1"></div>
+              <div id="sync-status-msg" class="text-xs text-[#58a6ff] font-bold pt-1"></div>
             </div>
           </div>
 
-          <div class="bg-slate-800/60 border border-white/10 rounded-xl p-4 space-y-2">
-            <h4 class="font-bold text-xs text-sky-300">💡 JSONデータを直接貼り付けて反映</h4>
+          <div class="bg-[#15181d] border border-[#2d333b] rounded-xl p-4 space-y-2">
+            <h4 class="font-bold text-xs text-[#8b949e]">💡 JSONデータを直接貼り付けて反映</h4>
             <div class="flex gap-2">
-              <input type="text" id="direct-json-input" placeholder='{"ok":true,"slots":[...]} を貼り付け' class="flex-1 bg-slate-950 border border-white/20 rounded-lg px-3 py-1.5 text-xs font-mono text-white" />
-              <button onclick="applyDirectJsonInput()" class="bg-sky-600 hover:bg-sky-500 px-4 py-1.5 rounded-lg text-xs font-black shrink-0">直接反映</button>
+              <input type="text" id="direct-json-input" placeholder='{"ok":true,"slots":[...]} を貼り付け' class="flex-1 bg-[#121417] border border-[#30363d] rounded-lg px-3 py-1.5 text-xs font-mono text-[#e6edf3]" />
+              <button onclick="applyDirectJsonInput()" class="bg-[#232830] hover:bg-[#30363d] border border-[#30363d] px-4 py-1.5 rounded-lg text-xs font-bold text-[#e6edf3] shrink-0">直接反映</button>
             </div>
           </div>
         </div>
@@ -660,20 +853,22 @@
     }
     function updateModeButtonsUI() {
       const isEv = operationMode === 'event';
-      document.getElementById('mode-btn-normal').className = isEv ? 'px-2.5 py-1 rounded-lg text-xs font-black text-slate-400 hover:text-white' : 'px-2.5 py-1 rounded-lg text-xs font-black bg-emerald-600 text-white shadow';
-      document.getElementById('mode-btn-event').className  = isEv ? 'px-2.5 py-1 rounded-lg text-xs font-black bg-amber-500 text-slate-950 shadow' : 'px-2.5 py-1 rounded-lg text-xs font-black text-slate-400 hover:text-white';
-      document.getElementById('modal-mode-normal').className = isEv ? 'px-4 py-1.5 rounded-lg text-xs font-black text-slate-400 hover:text-white' : 'px-4 py-1.5 rounded-lg text-xs font-black bg-emerald-600 text-white';
-      document.getElementById('modal-mode-event').className  = isEv ? 'px-4 py-1.5 rounded-lg text-xs font-black bg-amber-500 text-slate-950' : 'px-4 py-1.5 rounded-lg text-xs font-black text-slate-400 hover:text-white';
+      document.getElementById('mode-btn-normal').className = isEv ? 'px-2.5 py-1 rounded-md text-xs font-bold text-[#8b949e] hover:text-[#e6edf3]' : 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#262c34] text-[#e6edf3]';
+      document.getElementById('mode-btn-event').className  = isEv ? 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#262c34] text-[#58a6ff]' : 'px-2.5 py-1 rounded-md text-xs font-bold text-[#8b949e] hover:text-[#e6edf3]';
+      document.getElementById('modal-mode-normal').className = isEv ? 'px-4 py-1.5 rounded-md text-xs font-bold text-[#8b949e] hover:text-[#e6edf3]' : 'px-4 py-1.5 rounded-md text-xs font-bold bg-[#2f81f7] text-white';
+      document.getElementById('modal-mode-event').className  = isEv ? 'px-4 py-1.5 rounded-md text-xs font-bold bg-[#2f81f7] text-white' : 'px-4 py-1.5 rounded-md text-xs font-bold text-[#8b949e] hover:text-[#e6edf3]';
       const banner = document.getElementById('event-name-banner');
       banner.classList.toggle('hidden', !isEv);
       banner.classList.toggle('flex', isEv);
       document.getElementById('event-name-display').textContent = currentEventName || '走行会（イベント名未設定）';
       const ind = document.getElementById('mode-indicator-label');
-      ind.textContent = isEv ? '【🏁 走行会モード】現在のグループ・走行枠' : '【🏢 一般営業モード】現在の走行枠';
-      ind.className = isEv ? 'text-[11px] text-amber-300 font-black' : 'text-[11px] text-emerald-300 font-black';
-      document.getElementById('session-badge-title').textContent = isEv ? '本数 / 枠区分' : '走行種別 / 枠区分';
+      ind.textContent = isEv ? '走行会モード・現在のグループ' : '一般営業モード・現在の走行枠';
+      ind.className = isEv ? 'text-[11px] text-[#58a6ff] font-bold' : 'text-[11px] text-[#8b949e] font-bold';
+      document.getElementById('session-badge-title').textContent = isEv ? '本数 / 枠区分' : '走行種別';
       document.getElementById('rk-panel-toggle-btn').classList.toggle('hidden', isEv);
       if (isEv) { rkPanelVisible = false; updateRkPanelVisibilityUI(); }
+      if (window.V2 && typeof window.V2.onOperationModeChanged === 'function') window.V2.onOperationModeChanged(operationMode);
+      else if (window.V2 && typeof window.V2.renderActiveView === 'function') window.V2.renderActiveView();
     }
 
     // ===== レンタルカート 7分タイマー制御 =====
@@ -689,8 +884,8 @@
       mt.classList.toggle('timer-size-compact', show);
       mt.classList.toggle('timer-size-normal', !show);
       document.getElementById('rk-panel-toggle-btn').className = show
-        ? 'px-2.5 py-1 rounded-lg font-black text-xs flex items-center gap-1 border bg-amber-500 text-slate-950 border-amber-300 shadow'
-        : 'px-2.5 py-1 rounded-lg font-black text-xs flex items-center gap-1 border bg-slate-800 hover:bg-slate-700 border-amber-400/50 text-amber-300 shadow';
+        ? 'px-2.5 py-1 rounded-md font-bold text-xs flex items-center gap-1 border bg-[#d29922]/15 text-[#e3b341] border-[#d29922]/45'
+        : 'px-2.5 py-1 rounded-md font-bold text-xs flex items-center gap-1 border bg-[#1b1f24] hover:bg-[#262c34] border-[#30363d] text-[#e3b341]';
     }
     function toggleRkTimer(half) {
       const t = rkTimers[half]; if (!t) return;
@@ -748,19 +943,19 @@
         document.getElementById(`rk-display-${h}`).textContent = formatMMSS(t.remainingMs);
         const card = document.getElementById(`rk-card-${h}`), st = document.getElementById(`rk-status-${h}`), btn = document.getElementById(`rk-btn-${h}`);
         if (t.remainingMs <= 0) {
-          card.className = 'rk-finish-pulse border-2 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2';
-          st.textContent = '終了'; st.className = 'text-[10px] font-black text-rose-200';
-          btn.textContent = '▶ 再スタート'; btn.className = 'bg-rose-600 hover:bg-rose-500 active:scale-95 px-3 py-2 rounded-xl font-black text-xs md:text-sm text-white shadow min-w-[92px]';
+          card.className = 'rk-finish-pulse border rounded-xl px-2.5 py-2 flex items-center justify-between gap-2';
+          st.textContent = '終了'; st.className = 'text-[10px] font-bold text-[#f85149]';
+          btn.textContent = '▶ 再スタート'; btn.className = 'bg-[#da3633] hover:bg-[#f85149] active:scale-95 px-3 py-2 rounded-lg font-bold text-xs md:text-sm text-white min-w-[92px]';
         } else if (t.running) {
-          card.className = t.remainingMs <= 60000 ? 'bg-amber-950/90 border-2 border-amber-400 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2' : 'bg-emerald-950/80 border-2 border-emerald-400/70 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2';
+          card.className = t.remainingMs <= 60000 ? 'bg-[#1c1811] border border-[#d29922]/60 rounded-xl px-2.5 py-2 flex items-center justify-between gap-2' : 'bg-[#131d17] border border-[#2ea043]/50 rounded-xl px-2.5 py-2 flex items-center justify-between gap-2';
           st.textContent = t.remainingMs <= 60000 ? 'まもなく終了' : '計測中';
-          st.className = t.remainingMs <= 60000 ? 'text-[10px] font-black text-amber-300' : 'text-[10px] font-black text-emerald-300';
-          btn.textContent = '⏸ 一時停止'; btn.className = 'bg-amber-500 hover:bg-amber-400 text-slate-950 active:scale-95 px-3 py-2 rounded-xl font-black text-xs md:text-sm shadow min-w-[92px]';
+          st.className = t.remainingMs <= 60000 ? 'text-[10px] font-bold text-[#e3b341]' : 'text-[10px] font-bold text-[#3fb950]';
+          btn.textContent = '⏸ 一時停止'; btn.className = 'bg-[#d29922] hover:bg-[#e3b341] text-[#121417] active:scale-95 px-3 py-2 rounded-lg font-bold text-xs md:text-sm min-w-[92px]';
         } else {
-          card.className = 'bg-slate-900/90 border-2 border-white/15 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2';
-          st.textContent = t.remainingMs < RK_DEFAULT_MS ? '一時停止中' : '待機中'; st.className = 'text-[10px] font-bold text-slate-400';
+          card.className = 'bg-[#15181d] border border-[#2d333b] rounded-xl px-2.5 py-2 flex items-center justify-between gap-2';
+          st.textContent = t.remainingMs < RK_DEFAULT_MS ? '一時停止中' : '待機中'; st.className = 'text-[10px] font-bold text-[#8b949e]';
           btn.textContent = t.remainingMs < RK_DEFAULT_MS ? '▶ 再開' : '▶ スタート';
-          btn.className = 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 px-3 py-2 rounded-xl font-black text-xs md:text-sm text-white shadow min-w-[92px]';
+          btn.className = 'bg-[#238636] hover:bg-[#2ea043] active:scale-95 px-3 py-2 rounded-lg font-bold text-xs md:text-sm text-white min-w-[92px]';
         }
       });
     }
@@ -853,6 +1048,7 @@
       if (mo) mo.textContent = `オフセット: ${sign}${sec} 秒`;
       checkAndTriggerAnnouncements(now);
       updateRkTimersUI(updateMainDisplay(now), now);
+      if (window.V2 && typeof window.V2.onTick === 'function') window.V2.onTick(now);
     }
 
     function updateMainDisplay(now) {
@@ -863,11 +1059,16 @@
       const nextEl = document.getElementById('next-slot-info'), met = document.getElementById('entry-metrics');
       const mNote = document.getElementById('merged-slot-note'), sNote = document.getElementById('shifted-badge');
 
+      const setBodyTone = (bgCls) => {
+        if (window.V2 && typeof window.V2.isCenterView === 'function' && !window.V2.isCenterView()) return;
+        body.className = `${bgCls} text-[#e6edf3] w-screen flex flex-col justify-between transition-colors duration-500`;
+      };
+
       if (!slots.length) {
-        body.className = 'bg-slate-950 text-white w-screen flex flex-col justify-between transition-colors duration-500';
-        phase.textContent = '枠未登録'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-slate-700 text-white';
+        setBodyTone('bg-[#121417]');
+        phase.textContent = '枠未登録'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#232830] text-[#8b949e] border border-[#30363d]';
         grp.textContent = '走行枠なし'; rng.textContent = '--:-- 〜 --:--'; sBadge.textContent = '未設定';
-        head.textContent = operationMode === 'event' ? '「走行会」シートに入力して「🔄 即時同期」を押してください' : '「枠設定/連携」から同期してください';
+        head.textContent = operationMode === 'event' ? '「走行会」シートに入力して「🔄 同期」を押してください' : '「枠/連携」から同期してください';
         timer.textContent = '--:--'; prog.style.width = '0%'; nextEl.textContent = '登録された走行枠はありません';
         met.classList.add('hidden'); mNote.classList.add('hidden'); sNote.classList.add('hidden'); renderProgressTicks(null); return null;
       }
@@ -875,8 +1076,8 @@
       const activeIdx = slots.findIndex(s => now.getTime() < timeStrToDate(s.end, now).getTime());
       if (activeIdx === -1) {
         const last = slots[slots.length - 1];
-        body.className = 'bg-slate-950 text-white w-screen flex flex-col justify-between transition-colors duration-500';
-        phase.textContent = '全枠終了'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-slate-700 text-white';
+        setBodyTone('bg-[#121417]');
+        phase.textContent = '全枠終了'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#232830] text-[#8b949e] border border-[#30363d]';
         grp.textContent = last.group || '全枠終了'; rng.textContent = `${last.start} 〜 ${last.end}`; sBadge.textContent = last.session || '完了';
         head.textContent = `本日のスケジュール（全${slots.length}枠）は終了しました`;
         timer.textContent = '00:00'; prog.style.width = '100%'; mNote.classList.add('hidden'); sNote.classList.add('hidden');
@@ -928,37 +1129,37 @@
       if (now < st) {
         const diff = st - now; timer.textContent = formatMMSS(diff); prog.style.width = '0%';
         if (cur.session === '受付なし') {
-          body.className = 'bg-slate-900 text-white w-screen flex flex-col justify-between transition-colors duration-500';
-          phase.textContent = '受付なし (待機)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-slate-700 text-slate-300';
+          setBodyTone('bg-[#121417]');
+          phase.textContent = '受付なし'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#232830] text-[#8b949e] border border-[#30363d]';
           head.textContent = `${cur.group}（受付なし）開始時刻まであと`;
         } else if (diff <= 60000) {
-          body.className = 'bg-amber-600 text-white w-screen flex flex-col justify-between transition-colors duration-500';
-          phase.textContent = 'まもなく開始 (1分前)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-slate-950 text-amber-300';
+          setBodyTone('bg-[#1d1912]');
+          phase.textContent = 'まもなく開始 (1分前)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#d29922]/15 text-[#e3b341] border border-[#d29922]/40';
           head.textContent = `${pref}走行開始まであと`;
         } else {
-          body.className = 'bg-sky-950 text-white w-screen flex flex-col justify-between transition-colors duration-500';
-          phase.textContent = '待機中 (開始前)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-sky-600 text-white';
+          setBodyTone('bg-[#12161c]');
+          phase.textContent = '待機中 (開始前)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#232830] text-[#c9d1d9] border border-[#30363d]';
           head.textContent = `${pref}走行開始まであと`;
         }
       } else {
         const diff = en - now; timer.textContent = formatMMSS(diff);
         prog.style.width = `${Math.min(100, Math.max(0, ((now - st) / Math.max(1, en - st)) * 100))}%`;
         if (cur.session === '受付なし') {
-          body.className = 'bg-slate-900 text-white w-screen flex flex-col justify-between transition-colors duration-500';
-          phase.textContent = '受付なし (空き枠)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-slate-700 text-slate-300';
+          setBodyTone('bg-[#121417]');
+          phase.textContent = '受付なし'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#232830] text-[#8b949e] border border-[#30363d]';
           head.textContent = `${cur.group}（受付なし）終了時刻まであと`;
         } else if (diff <= 60000) {
-          body.className = 'bg-ending-pulse text-white w-screen flex flex-col justify-between transition-colors duration-500';
-          phase.textContent = 'まもなく終了 (1分前)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-white text-rose-800';
+          setBodyTone('bg-ending-pulse');
+          phase.textContent = 'まもなく終了 (1分前)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#da3633]/20 text-[#f85149] border border-[#da3633]/45';
           head.textContent = `${pref}走行終了まであと`;
         } else if (diff <= 300000) {
-          body.className = 'bg-amber-800 text-white w-screen flex flex-col justify-between transition-colors duration-500';
-          phase.textContent = '走行中 (残り5分以内)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-amber-400 text-slate-950';
+          setBodyTone('bg-[#1c1811]');
+          phase.textContent = '走行中 (残り5分以内)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#d29922]/15 text-[#e3b341] border border-[#d29922]/40';
           head.textContent = `${pref}走行終了まであと`;
         } else {
-          body.className = 'bg-emerald-900 text-white w-screen flex flex-col justify-between transition-colors duration-500';
-          phase.textContent = isMerged ? 'グリーンコース (連続カート)' : 'グリーンコース (走行中)';
-          phase.className = 'px-2.5 py-1 rounded-md text-xs font-black bg-emerald-400 text-slate-950';
+          setBodyTone('bg-[#111915]');
+          phase.textContent = isMerged ? '走行中 (連続カート)' : '走行中';
+          phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#238636]/20 text-[#3fb950] border border-[#2ea043]/40';
           head.textContent = `${pref}走行終了まであと`;
         }
       }
@@ -991,8 +1192,8 @@
       isMuted = !isMuted;
       if (isMuted && 'speechSynthesis' in window) speechSynthesis.cancel();
       document.getElementById('mute-btn').className = isMuted
-        ? 'px-2.5 py-1 rounded-lg font-black text-xs flex items-center gap-1 border bg-rose-600 hover:bg-rose-500 border-rose-300 text-white animate-pulse shadow'
-        : 'px-2.5 py-1 rounded-lg font-black text-xs flex items-center gap-1 border bg-emerald-600 hover:bg-emerald-500 border-emerald-400 text-white shadow';
+        ? 'px-2.5 py-1 rounded-md font-bold text-xs flex items-center gap-1 border bg-[#da3633]/15 border-[#da3633]/45 text-[#f85149]'
+        : 'px-2.5 py-1 rounded-md font-bold text-xs flex items-center gap-1 border bg-[#1b1f24] hover:bg-[#262c34] border-[#30363d] text-[#3fb950]';
       document.getElementById('mute-icon').textContent = isMuted ? '🔇' : '🔊';
       document.getElementById('mute-label').textContent = isMuted ? 'ミュート中' : '音声ON';
     }
@@ -1049,8 +1250,8 @@
       if (!btn) return;
       const hasShift = slots.some(s => s.manualShift);
       btn.className = hasShift
-        ? 'bg-amber-500 hover:bg-amber-400 active:scale-95 px-2.5 py-1.5 rounded-xl text-xs font-black border border-amber-300 text-slate-950 shadow transition'
-        : 'bg-slate-800 hover:bg-slate-700 active:scale-95 px-2.5 py-1.5 rounded-xl text-xs font-black border border-white/20 text-slate-300 transition';
+        ? 'bg-[#d29922]/15 hover:bg-[#d29922]/25 active:scale-95 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-[#d29922]/45 text-[#e3b341] transition'
+        : 'bg-[#1b1f24] hover:bg-[#262c34] active:scale-95 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-[#30363d] text-[#c9d1d9] transition';
     }
     function shiftCurrentSlot(d) {
       if (!slots.length) return;
@@ -1186,10 +1387,10 @@
       if (btn) {
         if (autoSyncEnabled) {
           btn.textContent = autoSyncTimer ? '⏱️ 30秒自動同期: ON (稼働中)' : '⏱️ 30秒自動同期: ON (URL待機)';
-          btn.className = 'bg-amber-500 text-slate-950 px-4 py-2 rounded-xl font-black text-xs shrink-0';
+          btn.className = 'bg-[#238636]/20 border border-[#2ea043]/50 text-[#3fb950] px-4 py-2 rounded-lg font-bold text-xs shrink-0';
         } else {
           btn.textContent = '⏱️ 30秒自動同期: OFF';
-          btn.className = 'bg-slate-800 hover:bg-slate-700 border border-white/20 px-4 py-2 rounded-xl font-black text-xs shrink-0';
+          btn.className = 'bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-[#8b949e] px-4 py-2 rounded-lg font-bold text-xs shrink-0';
         }
       }
       if (footerBtn) {
@@ -1231,7 +1432,7 @@
       try {
         const r = await fetch(`${url}${url.includes('?') ? '&' : '?'}mode=${encodeURIComponent(modeParam)}&_t=${Date.now()}`, { method: 'GET', redirect: 'follow' });
         const d = JSON.parse((await r.text()).trim());
-        if (d && (Array.isArray(d.slots) || d.error)) return d;
+        if (d && (Array.isArray(d.slots) || Array.isArray(d.presets) || d.error)) return d;
       } catch (e) {}
       return await fetchGasViaJsonp(url, modeParam);
     }
@@ -1260,6 +1461,7 @@
         const d = await fetchGasDataRobust(url, operationMode);
         if (d && d.error) { if (msgEl) msgEl.textContent = `❌ ${d.error}`; return; }
         if (!d || !Array.isArray(d.slots)) throw new Error('Invalid');
+        if (window.V2 && typeof window.V2.ingestV2Data === 'function') window.V2.ingestV2Data(d, true);
         applyIncomingGasSlots(d.slots, msgEl, d.eventName);
       } catch (e) { if (msgEl) msgEl.textContent = '❌ 通信エラー: GAS URLとデプロイを確認してください。'; }
     }
@@ -1277,35 +1479,35 @@
     // ===== 音声設定・時計・モーダル =====
     function renderVoiceConfigModal() {
       document.getElementById('announcement-rules-list').innerHTML = announcementRules.map((r, i) => `
-        <div class="bg-slate-800/80 border border-white/10 rounded-xl p-2.5 flex flex-wrap items-center gap-2">
-          <input type="checkbox" ${r.enabled ? 'checked' : ''} onchange="announcementRules[${i}].enabled=this.checked" class="w-4 h-4 accent-emerald-500" />
-          <span class="font-bold text-xs w-28">${escapeHtml(r.label)}</span>
-          <select onchange="announcementRules[${i}].anchor=this.value" class="bg-slate-950 border border-white/20 rounded-lg px-2 py-1 text-xs">
+        <div class="bg-[#15181d] border border-[#2d333b] rounded-lg p-2.5 flex flex-wrap items-center gap-2">
+          <input type="checkbox" ${r.enabled ? 'checked' : ''} onchange="announcementRules[${i}].enabled=this.checked" class="w-4 h-4 accent-[#2f81f7]" />
+          <span class="font-bold text-xs w-28 text-[#e6edf3]">${escapeHtml(r.label)}</span>
+          <select onchange="announcementRules[${i}].anchor=this.value" class="bg-[#121417] border border-[#30363d] rounded-md px-2 py-1 text-xs text-[#e6edf3]">
             <option value="start" ${r.anchor==='start'?'selected':''}>開始基準</option>
             <option value="end" ${r.anchor==='end'?'selected':''}>終了基準</option>
           </select>
-          <input type="number" value="${r.offsetSec}" onchange="announcementRules[${i}].offsetSec=Number(this.value)" class="bg-slate-950 border border-white/20 rounded-lg px-2 py-1 text-xs w-20 font-mono" />
-          <span class="text-xs text-slate-400">秒</span>
-          <input type="text" value="${escapeHtml(r.template)}" onchange="announcementRules[${i}].template=this.value" class="flex-1 min-w-[160px] bg-slate-950 border border-white/20 rounded-lg px-2 py-1 text-xs font-bold text-amber-300" />
-          <label class="bg-indigo-700 hover:bg-indigo-600 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer">
+          <input type="number" value="${r.offsetSec}" onchange="announcementRules[${i}].offsetSec=Number(this.value)" class="bg-[#121417] border border-[#30363d] rounded-md px-2 py-1 text-xs w-20 font-mono text-[#e6edf3]" />
+          <span class="text-xs text-[#8b949e]">秒</span>
+          <input type="text" value="${escapeHtml(r.template)}" onchange="announcementRules[${i}].template=this.value" class="flex-1 min-w-[160px] bg-[#121417] border border-[#30363d] rounded-md px-2 py-1 text-xs font-bold text-[#e6edf3]" />
+          <label class="bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-[#c9d1d9] px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer">
             ${customAudioBlobs[r.id] ? '🎵 変更' : '📁 音源'}
             <input type="file" accept="audio/*" class="hidden" onchange="uploadRuleVoice('${r.id}',this.files[0])" />
           </label>
-          ${customAudioBlobs[r.id] ? `<button onclick="removeRuleVoice('${r.id}')" class="bg-rose-800 px-2 py-1 rounded-lg text-xs font-bold">削除</button>` : ''}
-          <button onclick="testPlayRule(${i})" class="bg-emerald-700 hover:bg-emerald-600 px-2.5 py-1 rounded-lg text-xs font-bold">▶</button>
+          ${customAudioBlobs[r.id] ? `<button onclick="removeRuleVoice('${r.id}')" class="bg-[#232830] hover:bg-[#da3633]/25 text-[#f85149] px-2 py-1 rounded-md text-xs font-bold">削除</button>` : ''}
+          <button onclick="testPlayRule(${i})" class="bg-[#2f81f7] hover:bg-[#388bfd] text-white px-2.5 py-1 rounded-md text-xs font-bold">▶</button>
         </div>`).join('');
 
       document.getElementById('category-config-list').innerHTML = categoryConfig.map((c, i) => `
-        <div class="bg-slate-800/80 border border-white/10 rounded-xl p-2 flex flex-wrap items-center gap-2">
-          <input type="text" value="${escapeHtml(c.match)}" onchange="categoryConfig[${i}].match=this.value" class="bg-slate-950 border border-white/20 rounded-lg px-2 py-1 text-xs font-bold w-32" />
-          <span class="text-xs text-slate-400">→</span>
-          <input type="text" value="${escapeHtml(c.spoken)}" onchange="categoryConfig[${i}].spoken=this.value" class="bg-slate-950 border border-white/20 rounded-lg px-2 py-1 text-xs font-bold w-24 text-amber-300" />
-          <select onchange="categoryConfig[${i}].mode=this.value" class="bg-slate-950 border border-white/20 rounded-lg px-2 py-1 text-xs font-bold">
+        <div class="bg-[#15181d] border border-[#2d333b] rounded-lg p-2 flex flex-wrap items-center gap-2">
+          <input type="text" value="${escapeHtml(c.match)}" onchange="categoryConfig[${i}].match=this.value" class="bg-[#121417] border border-[#30363d] rounded-md px-2 py-1 text-xs font-bold w-32 text-[#e6edf3]" />
+          <span class="text-xs text-[#8b949e]">→</span>
+          <input type="text" value="${escapeHtml(c.spoken)}" onchange="categoryConfig[${i}].spoken=this.value" class="bg-[#121417] border border-[#30363d] rounded-md px-2 py-1 text-xs font-bold w-24 text-[#e6edf3]" />
+          <select onchange="categoryConfig[${i}].mode=this.value" class="bg-[#121417] border border-[#30363d] rounded-md px-2 py-1 text-xs font-bold text-[#e6edf3]">
             <option value="all" ${c.mode==='all'?'selected':''}>開始・終了すべて</option>
             <option value="start_only" ${c.mode==='start_only'?'selected':''}>開始のみ（終了省略）</option>
             <option value="mute" ${c.mode==='mute'?'selected':''}>アナウンスしない</option>
           </select>
-          <button onclick="categoryConfig.splice(${i},1);renderVoiceConfigModal();" class="ml-auto text-rose-400 text-xs font-bold px-2">削除</button>
+          <button onclick="categoryConfig.splice(${i},1);renderVoiceConfigModal();" class="ml-auto text-[#f85149] text-xs font-bold px-2">削除</button>
         </div>`).join('');
     }
     async function uploadRuleVoice(id, f) { if (!f) return; await saveVoiceToDB(id, f); renderVoiceConfigModal(); }
@@ -1336,5 +1538,6 @@
     }
     const escapeHtml = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   </script>
+  <script src="./app-views.js?v=2.5"></script>
 </body>
 </html>

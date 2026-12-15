@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+*.log
+*.apk
+gas/.clasp.json
+capacitor-app/node_modules/
+capacitor-app/android/app/build/
+capacitor-app/android/.gradle/
+capacitor-app/android/local.properties

@@ -1,0 +1,15 @@
+{
+  "appId": "jp.circuit.racecontrol",
+  "appName": "サーキット管制",
+  "webDir": "www",
+  "server": {
+    "url": "https://k41arkw.github.io/circuit-race-control/",
+    "cleartext": true,
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": true
+  }
+}
