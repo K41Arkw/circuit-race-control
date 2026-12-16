@@ -6,6 +6,14 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#121417" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-title" content="サーキット管制" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <title>サーキット走行会・一般営業 管制システム</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@700;900&family=Noto+Sans+JP:wght@500;700;900&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
@@ -41,6 +49,7 @@
     .timer-size-normal { font-size: clamp(3.5rem, min(18vw, 26dvh), 15rem); }
     .timer-size-split  { font-size: clamp(3.2rem, min(11vw, 22dvh), 10.5rem); }
     .timer-size-compact { font-size: clamp(2.4rem, min(9vw, 14dvh), 7.5rem); }
+    .safe-top { padding-top: max(0.375rem, env(safe-area-inset-top)); }
     .safe-footer { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
     @keyframes warnPulse { 0%, 100% { background-color: #1c1315; } 50% { background-color: #2f171b; } }
     .bg-ending-pulse { animation: warnPulse 1.5s infinite ease-in-out; }
@@ -57,7 +66,7 @@
   </div>
 
   <!-- 2. 上部ヘッダーバー（王道ダークテーマ） -->
-  <header class="bg-[#16191e]/95 backdrop-blur-md border-b border-[#2d333b] px-3 py-1.5 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+  <header class="safe-top bg-[#16191e]/95 backdrop-blur-md border-b border-[#2d333b] px-3 pb-1.5 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
     <div class="flex flex-wrap items-center gap-1.5">
       <!-- 役割ビュー切替（一般営業時のみ表示：センター統合 / 受付 / カート小屋） -->
       <div id="view-switcher-group" class="flex items-center bg-[#121417] border border-[#2d333b] rounded-lg p-0.5 gap-0.5">
