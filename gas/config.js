@@ -253,7 +253,17 @@ function manualRebuildSummary() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const state = computeNormalState_(ss);
   syncSummarySheet_(ss, state);
+  writeNormalCache_(state);
   try {
     SpreadsheetApp.getUi().alert('完了', '「総合」シートを最新データで再集計しました。', SpreadsheetApp.getUi().ButtonSet.OK);
   } catch (e) {}
+}
+
+/**
+ * スプレッドシートを手動編集した際は高速キャッシュを即時無効化
+ */
+function onEdit(e) {
+  try {
+    invalidateAllCaches_();
+  } catch (err) {}
 }

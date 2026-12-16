@@ -4,23 +4,45 @@
 
 function doGet(e) {
   const mode = (e && e.parameter && e.parameter.mode) ? String(e.parameter.mode).trim() : 'normal';
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sinceRev = (e && e.parameter && e.parameter.sinceRev) ? String(e.parameter.sinceRev).trim() : '';
+  const noCache = Boolean(e && e.parameter && e.parameter.nocache === '1');
 
   try {
+    if (mode === 'normal' && !noCache) {
+      const cached = readNormalCache_();
+      if (cached) {
+        if (sinceRev && cached.rev && sinceRev === cached.rev) {
+          return createGasResponse_(e, { ok: true, unchanged: true, rev: cached.rev });
+        }
+        return createGasRawResponse_(e, cached.raw);
+      }
+    }
+
+    if (mode === 'event' && !noCache) {
+      const evCached = readEventCache_();
+      if (evCached) return createGasRawResponse_(e, evCached);
+    }
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+
     if (mode === 'presets') {
       return createGasResponse_(e, { ok: true, version: 2, presets: readPresets_(ss) });
     }
 
     if (mode === 'event') {
-      return createGasResponse_(e, buildEventResponse_(ss));
+      const evObj = buildEventResponse_(ss);
+      writeEventCache_(evObj);
+      return createGasResponse_(e, evObj);
     }
 
-    // 一般営業モード（既存タイマー完全互換＋統合4ビュー用拡張データ）
+    // 一般営業モード（初回キャッシュミス時は算出してキャッシュ格納）
     const state = computeNormalState_(ss);
+    writeNormalCache_(state);
     return createGasResponse_(e, {
       ok: true,
       version: 2,
       mode: 'normal',
+      rev: state.rev,
       updatedAt: state.updatedAt,
       passCodeRequired: Boolean(getStaffPasscode_()),
       geminiConfigured: Boolean(getGeminiApiKey_()),
@@ -95,10 +117,14 @@ function doPost(e) {
       result = handleUpdatePassKart_(ss, body.payload || {});
     } else if (action === 'applyEventPreset') {
       const applied = applyPresetToEventSheet_(ss, String(body.presetName || ''));
-      result = { ok: true, applied: applied, eventData: buildEventResponse_(ss) };
+      const evData = buildEventResponse_(ss);
+      writeEventCache_(evData);
+      result = { ok: true, applied: applied, eventData: evData };
     } else if (action === 'saveEventSchedule') {
       const saved = saveEventScheduleToSheet_(ss, body.payload || {});
-      result = { ok: true, saved: saved, eventData: buildEventResponse_(ss) };
+      const evData = buildEventResponse_(ss);
+      writeEventCache_(evData);
+      result = { ok: true, saved: saved, eventData: evData };
     } else if (action === 'resetDaily') {
       result = resetData({ skipUi: true });
     } else {
@@ -129,10 +155,14 @@ function handleAddEntry_(ss, p) {
     logSh = ss.getSheetByName(SH_LOG);
   }
 
-  const prevState = computeNormalState_(ss);
+  // 1回だけ読み込み、メモリ上で新エントリーを追加して再読み込みを省略
+  const existingEntries = readEntries_(ss, false);
+  const statusMap = readSlotStatuses_(ss);
+  const prevState = computeNormalState_(ss, existingEntries, statusMap);
   const prevSlot = prevState.slots.find(s => s.no === def.no);
 
   const nowStr = formatNow_(ss, 'yyyy/MM/dd HH:mm:ss');
+  const nowHHMM = formatNow_(ss, 'HH:mm');
   const id = 'E' + Utilities.formatDate(new Date(), getTz_(ss), 'HHmmss') + '_' + Math.floor(Math.random() * 9000 + 1000);
 
   const rk1 = category === 'レンタルカート' ? Math.max(0, toSafeInt_(p.rk1, 0)) : 0;
@@ -160,13 +190,27 @@ function handleAddEntry_(ss, p) {
   logSh.appendRow(row);
 
   // 新規受付が入ったら該当枠のセンター確認を未確認に戻す
-  setSlotStatusField_(ss, def.no, 'checked', false);
+  if (statusMap[def.no] && statusMap[def.no].checked) {
+    setSlotStatusField_(ss, def.no, 'checked', false);
+    statusMap[def.no].checked = false;
+    statusMap[def.no].checkedAt = '';
+  }
 
-  const nextState = computeNormalState_(ss);
+  const createdEntry = {
+    id: id, createdAt: nowHHMM, updatedAt: nowHHMM,
+    slotNo: def.no, timeLabel: def.label, category: category,
+    count: count, extraCount: extraCount, transponderCount: transponderCount,
+    transponderNo: transponderNo, newCount: newCount, bibNo: bibNo,
+    carInfo: carInfo, rk1: rk1, rk2: rk2, passPlan: passPlan,
+    endSlotNo: endSlotNo, status: '有効'
+  };
+  existingEntries.push(createdEntry);
+
+  const nextState = computeNormalState_(ss, existingEntries, statusMap);
   syncSummarySheet_(ss, nextState);
+  writeNormalCache_(nextState);
 
   const nextSlot = nextState.slots.find(s => s.no === def.no);
-  const createdEntry = nextState.entries.find(e => e.id === id);
   try {
     notifyFirstEntryV2_(ss, createdEntry, prevSlot, nextSlot);
   } catch (err) {
@@ -183,8 +227,8 @@ function handleUpdateEntry_(ss, p) {
   const logSh = ss.getSheetByName(SH_LOG);
   if (!logSh) throw new Error('受付ログシートが見つかりません');
 
-  const entries = readEntries_(ss, true);
-  const target = entries.find(e => e.id === id);
+  const allEntries = readEntries_(ss, true);
+  const target = allEntries.find(e => e.id === id);
   if (!target) throw new Error('対象のエントリーが見つかりません');
 
   const def = getSlotDefByNo_(p.slotNo || target.slotNo) || getSlotDefByNo_(target.slotNo);
@@ -212,8 +256,18 @@ function handleUpdateEntry_(ss, p) {
   ];
   logSh.getRange(target.rowIndex, 1, 1, LOG_HEADERS.length).setValues([updatedRow]);
 
-  const nextState = computeNormalState_(ss);
+  // メモリ上で差し替えてシート再読込を省略
+  Object.assign(target, {
+    slotNo: def.no, timeLabel: def.label, category: category,
+    count: count, extraCount: extraCount, transponderCount: transponderCount,
+    transponderNo: transponderNo, newCount: newCount, bibNo: bibNo,
+    carInfo: carInfo, rk1: rk1, rk2: rk2, passPlan: passPlan,
+    endSlotNo: endSlotNo, status: '有効'
+  });
+  const activeEntries = allEntries.filter(e => e.status === '有効');
+  const nextState = computeNormalState_(ss, activeEntries, readSlotStatuses_(ss));
   syncSummarySheet_(ss, nextState);
+  writeNormalCache_(nextState);
   return { ok: true, id: id, state: nextState };
 }
 
@@ -231,8 +285,10 @@ function handleCancelEntry_(ss, id) {
   logSh.getRange(target.rowIndex, 3).setValue(formatNow_(ss, 'yyyy/MM/dd HH:mm:ss'));
   logSh.getRange(target.rowIndex, 18).setValue('キャンセル');
 
-  const nextState = computeNormalState_(ss);
+  const remaining = entries.filter(e => e.id !== targetId);
+  const nextState = computeNormalState_(ss, remaining, readSlotStatuses_(ss));
   syncSummarySheet_(ss, nextState);
+  writeNormalCache_(nextState);
 
   const nextSlot = nextState.slots.find(s => s.no === target.slotNo);
   try {
@@ -258,22 +314,35 @@ function handleToggleStatus_(ss, slotNo, field, value) {
   const no = toSafeInt_(slotNo, 0);
   if (no < 1 || no > 16) throw new Error('枠Noが不正です');
 
-  setSlotStatusField_(ss, no, field, Boolean(value));
-  const nextState = computeNormalState_(ss);
-  syncSummarySheet_(ss, nextState);
-  return { ok: true, slotNo: no, field: field, value: Boolean(value), state: nextState };
+  const boolVal = Boolean(value);
+  const nowHHMM = boolVal ? formatNow_(ss, 'HH:mm') : '';
+  setSlotStatusField_(ss, no, field, boolVal, nowHHMM);
+
+  const statusMap = readSlotStatuses_(ss);
+  if (statusMap[no]) {
+    if (field === 'checked') { statusMap[no].checked = boolVal; statusMap[no].checkedAt = nowHHMM; }
+    else if (field === 'forceKart') { statusMap[no].forceKart = boolVal; }
+  }
+  const nextState = computeNormalState_(ss, readEntries_(ss, false), statusMap);
+  if (field === 'checked') {
+    syncSummaryCheckCellOnly_(ss, no, boolVal); // 1セルだけ超高速更新
+  } else {
+    syncSummarySheet_(ss, nextState);
+  }
+  writeNormalCache_(nextState);
+  return { ok: true, slotNo: no, field: field, value: boolVal, state: nextState };
 }
 
-function setSlotStatusField_(ss, slotNo, field, boolVal) {
+function setSlotStatusField_(ss, slotNo, field, boolVal, nowHHMM) {
   let stSh = ss.getSheetByName(SH_STATUS);
   if (!stSh || stSh.getLastRow() < SLOT_DEFS.length + 1) {
     setupSheetsV2();
     stSh = ss.getSheetByName(SH_STATUS);
   }
-  const row = slotNo + 1; // 枠No 1 -> 2行目
+  const row = slotNo + 1;
   if (field === 'checked') {
-    stSh.getRange(row, 4).setValue(boolVal);
-    stSh.getRange(row, 6).setValue(boolVal ? formatNow_(ss, 'HH:mm') : '');
+    const curForce = stSh.getRange(row, 5).getValue();
+    stSh.getRange(row, 4, 1, 3).setValues([[boolVal, curForce, boolVal ? (nowHHMM || formatNow_(ss, 'HH:mm')) : '']]);
   } else if (field === 'forceKart') {
     stSh.getRange(row, 5).setValue(boolVal);
   }
@@ -333,11 +402,14 @@ function buildEventResponse_(ss) {
 }
 
 function createGasResponse_(e, obj) {
-  const json = JSON.stringify(obj);
+  return createGasRawResponse_(e, JSON.stringify(obj));
+}
+
+function createGasRawResponse_(e, jsonStr) {
   if (e && e.parameter && e.parameter.callback) {
-    return ContentService.createTextOutput(e.parameter.callback + '(' + json + ')').setMimeType(ContentService.MimeType.JAVASCRIPT);
+    return ContentService.createTextOutput(e.parameter.callback + '(' + jsonStr + ')').setMimeType(ContentService.MimeType.JAVASCRIPT);
   }
-  return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
+  return ContentService.createTextOutput(jsonStr).setMimeType(ContentService.MimeType.JSON);
 }
 
 function createJsonOutput_(obj) {

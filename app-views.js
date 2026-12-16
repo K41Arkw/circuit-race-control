@@ -53,6 +53,8 @@
   let entryModalMode = 'add';
   let editingEntryId = null;
   let isBusy = false;
+  let inFlightMutations = 0;
+  let lastRev = '';
   let lastCountdownSec = -1;
 
   function esc(s) {
@@ -119,8 +121,8 @@
     return ((slotNo - start) % 2) === 0;
   }
 
-  function recomputeDemoState() {
-    const passEntries = demoEntries.filter(e => e.category === '持込カート');
+  function computeStateLocally(entriesList, statusesMap, updatedLabel) {
+    const passEntries = entriesList.filter(e => e.category === '持込カート');
     const passKarts = passEntries.map(e => {
       const startDef = DEFAULT_SLOT_DEFS.find(d => d.no === e.slotNo) || DEFAULT_SLOT_DEFS[0];
       const effEnd = e.endSlotNo || (e.passPlan === '午前' ? 7 : (e.passPlan ? 16 : e.slotNo));
@@ -139,8 +141,8 @@
     });
 
     const slots = DEFAULT_SLOT_DEFS.map(def => {
-      const st = demoStatuses[def.no] || { checked: false, forceKart: false, checkedAt: '' };
-      const directAll = demoEntries.filter(e => e.slotNo === def.no && e.category !== '持込カート');
+      const st = statusesMap[def.no] || { checked: false, forceKart: false, checkedAt: '' };
+      const directAll = entriesList.filter(e => e.slotNo === def.no && e.category !== '持込カート');
       const activePass = passEntries.filter(e => isPassActiveLocal(e, def.no));
       const rkEntries = directAll.filter(e => e.category === 'レンタルカート');
       const rk1 = rkEntries.reduce((s, e) => s + (e.rk1 || 0), 0);
@@ -157,7 +159,6 @@
 
       const isKart = ['カート', '持込カート', 'レンタルカート'].includes(session);
       const directNonRk = directAll.filter(e => e.category !== 'レンタルカート');
-      // 持込カートは1エントリー=1台固定（複数人乗り対応）
       const count = directNonRk.reduce((s, e) => s + Math.max(1, e.count) + (e.extraCount || 0), 0)
         + (isKart ? activePass.length : 0);
       const transponder = directNonRk.reduce((s, e) => s + (e.transponderCount > 0 ? e.transponderCount : (e.transponderNo ? 1 : 0)), 0)
@@ -176,8 +177,8 @@
       return { ...def, session, type: session, count, transponder, moskin, newEntry, rk1, rk2, checked: st.checked, checkedAt: st.checkedAt, forceKart: st.forceKart, entries: slotEntries };
     });
 
-    const stats = { totalEntries: demoEntries.length, fourWheel: 0, moskin: 0, nandemo: 0, kashikiri: 0, passKart: 0, rk1: 0, rk2: 0, newEntry: 0, transponder: 0 };
-    demoEntries.forEach(e => {
+    const stats = { totalEntries: entriesList.length, fourWheel: 0, moskin: 0, nandemo: 0, kashikiri: 0, passKart: 0, rk1: 0, rk2: 0, newEntry: 0, transponder: 0 };
+    entriesList.forEach(e => {
       const q = Math.max(1, e.count) + (e.extraCount || 0);
       if (e.category === '4輪') stats.fourWheel += q;
       else if (e.category === 'MOSKIN') stats.moskin += q;
@@ -189,11 +190,102 @@
       stats.transponder += e.transponderCount > 0 ? e.transponderCount : (e.transponderNo ? 1 : 0);
     });
 
-    v2State = { updatedAt: new Date().toLocaleTimeString('ja-JP') + ' (デモ)', slots, entries: demoEntries, passKarts, stats };
+    return { updatedAt: updatedLabel, slots, entries: entriesList, passKarts, stats };
+  }
+
+  function recomputeDemoState() {
+    v2State = computeStateLocally(demoEntries, demoStatuses, new Date().toLocaleTimeString('ja-JP') + ' (デモ)');
     if (typeof applyIncomingGasSlots === 'function' && (typeof operationMode === 'undefined' || operationMode === 'normal')) {
       applyIncomingGasSlots(v2State.slots, null, '');
     }
     renderActiveView();
+  }
+
+  function buildStatusesMapFromCurrentState() {
+    const map = {};
+    (v2State.slots || DEFAULT_SLOT_DEFS).forEach(s => {
+      map[s.no] = { checked: Boolean(s.checked), forceKart: Boolean(s.forceKart), checkedAt: s.checkedAt || '' };
+    });
+    return map;
+  }
+
+  /**
+   * 楽観的UI更新（体感0秒）＋ バックグラウンドGAS保存
+   */
+  async function optimisticGasMutation(action, data, mutateLocalFn, instantToastMsg) {
+    if (isDemoMode) {
+      const res = handleDemoAction(action, data);
+      if (res && res.ok && instantToastMsg) showToast(instantToastMsg);
+      return res;
+    }
+
+    const url = getGasUrl();
+    if (!url) {
+      showToast('GAS URLが未設定です。「枠/連携」で設定するかデモモードをご利用ください。', 'warn');
+      return null;
+    }
+    if (!staffPin) {
+      const entered = await requestPinFromUser('');
+      if (!entered) return null;
+    }
+
+    const prevSnapshot = JSON.parse(JSON.stringify(v2State));
+    const entriesCopy = JSON.parse(JSON.stringify(v2State.entries || []));
+    const statusesCopy = buildStatusesMapFromCurrentState();
+
+    // 1. まずローカル画面を即座に更新（0ms体感）
+    try {
+      mutateLocalFn(entriesCopy, statusesCopy);
+      v2State = computeStateLocally(entriesCopy, statusesCopy, new Date().toLocaleTimeString('ja-JP') + ' (送信中...)');
+      if (typeof applyIncomingGasSlots === 'function' && (typeof operationMode === 'undefined' || operationMode === 'normal')) {
+        applyIncomingGasSlots(v2State.slots, null, '');
+      }
+      renderActiveView();
+      if (instantToastMsg) showToast(instantToastMsg);
+    } catch (e) {}
+
+    // 2. 裏側でGASへ保存し、完了後にサーバー正本で確定（エラー時のみロールバック）
+    inFlightMutations++;
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, pin: staffPin, ...data }),
+        redirect: 'follow'
+      });
+      const json = JSON.parse((await res.text()).trim());
+      if (!json.ok) {
+        v2State = prevSnapshot;
+        renderActiveView();
+        if (json.code === 'INVALID_PIN') {
+          staffPin = '';
+          localStorage.removeItem(V2_KEYS.pin);
+          const retryPin = await requestPinFromUser('パスコードが違います。再入力してください。');
+          if (retryPin) return await optimisticGasMutation(action, data, mutateLocalFn, instantToastMsg);
+          return null;
+        }
+        showToast(json.error || '保存に失敗しました（元の状態に戻しました）', 'error');
+        return null;
+      }
+      if (json.state) {
+        if (json.state.rev) lastRev = String(json.state.rev);
+        if (inFlightMutations <= 1) {
+          ingestV2Data(json.state, false);
+          if (typeof applyIncomingGasSlots === 'function' && (typeof operationMode === 'undefined' || operationMode === 'normal')) {
+            applyIncomingGasSlots(json.state.slots, document.getElementById('sync-status-msg'), '');
+          }
+        }
+      }
+      return json;
+    } catch (err) {
+      console.error(err);
+      v2State = prevSnapshot;
+      renderActiveView();
+      showToast('通信エラーのため元に戻しました', 'error');
+      return null;
+    } finally {
+      inFlightMutations = Math.max(0, inFlightMutations - 1);
+    }
   }
 
   // ===== トースト通知 =====
@@ -379,6 +471,7 @@
       }
 
       if (json.state) {
+        if (json.state.rev) lastRev = String(json.state.rev);
         ingestV2Data(json.state, false);
         if (typeof applyIncomingGasSlots === 'function' && (typeof operationMode === 'undefined' || operationMode === 'normal')) {
           applyIncomingGasSlots(json.state.slots, document.getElementById('sync-status-msg'), '');
@@ -496,6 +589,7 @@
     }
 
     if (Array.isArray(data.slots) && data.slots.length) {
+      if (data.rev) lastRev = String(data.rev);
       const hasV2No = data.slots.some(s => typeof s.no === 'number');
       if (hasV2No) {
         v2State = {
@@ -879,7 +973,7 @@
             <button onclick="V2.openPresetModal()" class="px-2.5 py-1.5 rounded-md bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-xs font-bold text-[#c9d1d9]">走行会プリセット</button>
             <button onclick="V2.openPinSettings()" class="px-2.5 py-1.5 rounded-md bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-xs font-bold text-[#8b949e]">PIN${staffPin ? '済' : ''}</button>
             <button onclick="V2.confirmDailyReset()" class="px-2.5 py-1.5 rounded-md bg-[#232830] hover:bg-[#da3633]/25 border border-[#30363d] text-xs font-bold text-[#f85149]">日次リセット</button>
-            <button onclick="syncFromGasNow(true)" class="px-3 py-1.5 rounded-md bg-[#2f81f7] hover:bg-[#388bfd] text-xs font-bold text-white">🔄 同期</button>
+            <button onclick="syncFromGasNow(true, true)" class="px-3 py-1.5 rounded-md bg-[#2f81f7] hover:bg-[#388bfd] text-xs font-bold text-white">🔄 同期</button>
           </div>
         </div>
 
@@ -979,7 +1073,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <button onclick="V2.openRkTimerView()" class="px-3 py-1.5 rounded-md bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-[#e3b341] font-bold">⏱️ RK 7分タイマー</button>
-            <button onclick="syncFromGasNow(true)" class="px-3 py-1.5 rounded-md bg-[#2f81f7] hover:bg-[#388bfd] font-bold text-white">🔄 同期</button>
+            <button onclick="syncFromGasNow(true, true)" class="px-3 py-1.5 rounded-md bg-[#2f81f7] hover:bg-[#388bfd] font-bold text-white">🔄 同期</button>
           </div>
         </div>
 
@@ -1041,6 +1135,7 @@
   }
 
   function openEditEntryModal(id) {
+    if (String(id).startsWith('TMP_')) return showToast('登録を確定中です。1秒後にお試しください', 'warn');
     const e = (v2State.entries || []).find(x => x.id === id);
     if (!e) return;
     entryModalMode = 'edit';
@@ -1146,55 +1241,77 @@
       return;
     }
 
-    const btn = document.getElementById('entry-submit-btn');
-    if (btn) { btn.disabled = true; btn.textContent = '送信中...'; }
-    try {
-      let res;
-      if (entryModalMode === 'edit' && editingEntryId) {
-        payload.id = editingEntryId;
-        res = await postGasAction('updateEntry', { payload });
-      } else {
-        res = await postGasAction('addEntry', { payload });
-      }
-      if (res && res.ok) {
-        closeModal('entry-modal');
-        showToast(entryModalMode === 'edit' ? '受付内容を更新しました' : '受付を登録しました');
-      }
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = '保存する'; }
+    closeModal('entry-modal');
+    if (entryModalMode === 'edit' && editingEntryId) {
+      payload.id = editingEntryId;
+      optimisticGasMutation('updateEntry', { payload }, (entries) => {
+        const t = entries.find(e => e.id === editingEntryId);
+        if (t) {
+          Object.assign(t, payload);
+          if (t.category === 'レンタルカート') t.count = (t.rk1 || 0) + (t.rk2 || 0);
+        }
+      }, '受付内容を更新しました');
+    } else {
+      const tempId = 'TMP_' + Date.now();
+      optimisticGasMutation('addEntry', { payload }, (entries, statuses) => {
+        entries.push({
+          ...payload,
+          id: tempId,
+          count: cat === 'レンタルカート' ? (payload.rk1 + payload.rk2) : payload.count,
+          extraCount: 0,
+          createdAt: new Date().toTimeString().slice(0, 5)
+        });
+        if (statuses[payload.slotNo]) { statuses[payload.slotNo].checked = false; statuses[payload.slotNo].checkedAt = ''; }
+      }, '受付を登録しました');
     }
   }
 
-  // ===== クイックアクション =====
-  async function quickIncrementEntry(id, currentBase) {
-    const res = await postGasAction('updateEntry', { payload: { id, count: Number(currentBase || 1) + 1 } });
-    if (res && res.ok) showToast('台数を +1 しました');
+  // ===== クイックアクション（すべて楽観的UIで体感0秒反映） =====
+  function quickIncrementEntry(id, currentBase) {
+    if (String(id).startsWith('TMP_')) return showToast('登録を確定中です。1秒後にお試しください', 'warn');
+    const nextCount = Number(currentBase || 1) + 1;
+    optimisticGasMutation('updateEntry', { payload: { id, count: nextCount } }, (entries) => {
+      const t = entries.find(e => e.id === id);
+      if (t) t.count = nextCount;
+    }, '台数を +1 しました');
   }
 
-  async function confirmCancelEntry(id, label) {
+  function confirmCancelEntry(id, label) {
+    if (String(id).startsWith('TMP_')) return showToast('登録を確定中です。1秒後にお試しください', 'warn');
     if (!confirm(`「${label}」の受付をキャンセルしますか？`)) return;
-    const res = await postGasAction('cancelEntry', { id });
-    if (res && res.ok) showToast('キャンセルしました');
+    optimisticGasMutation('cancelEntry', { id }, (entries) => {
+      const idx = entries.findIndex(e => e.id === id);
+      if (idx !== -1) entries.splice(idx, 1);
+    }, 'キャンセルしました');
   }
 
-  async function toggleCenterCheck(slotNo, value) {
-    const res = await postGasAction('toggleCenterCheck', { slotNo, value });
-    if (res && res.ok) showToast(value ? '👍 確認済みにしました' : '未確認に戻しました');
+  function toggleCenterCheck(slotNo, value) {
+    optimisticGasMutation('toggleCenterCheck', { slotNo, value }, (_, statuses) => {
+      if (statuses[slotNo]) {
+        statuses[slotNo].checked = Boolean(value);
+        statuses[slotNo].checkedAt = value ? new Date().toTimeString().slice(0, 5) : '';
+      }
+    }, value ? '👍 確認済みにしました' : '未確認に戻しました');
   }
 
-  async function toggleForceKart(slotNo, value) {
-    const res = await postGasAction('toggleForceKart', { slotNo, value });
-    if (res && res.ok) showToast(value ? 'カート枠化をONにしました' : 'カート枠化を解除しました');
+  function toggleForceKart(slotNo, value) {
+    optimisticGasMutation('toggleForceKart', { slotNo, value }, (_, statuses) => {
+      if (statuses[slotNo]) statuses[slotNo].forceKart = Boolean(value);
+    }, value ? 'カート枠化をONにしました' : 'カート枠化を解除しました');
   }
 
-  async function updatePassKartExtra(id, extraCount) {
-    const res = await postGasAction('updatePassKart', { payload: { id, extraCount } });
-    if (res && res.ok) showToast(`追加人数を ${extraCount}名 に更新しました`);
+  function updatePassKartExtra(id, extraCount) {
+    optimisticGasMutation('updatePassKart', { payload: { id, extraCount } }, (entries) => {
+      const t = entries.find(e => e.id === id);
+      if (t) t.extraCount = extraCount;
+    }, `追加人数を ${extraCount}名 に更新しました`);
   }
 
-  async function updatePassKartEnd(id, endSlotNo) {
-    const res = await postGasAction('updatePassKart', { payload: { id, endSlotNo } });
-    if (res && res.ok) showToast('走行終了枠を更新しました');
+  function updatePassKartEnd(id, endSlotNo) {
+    optimisticGasMutation('updatePassKart', { payload: { id, endSlotNo } }, (entries) => {
+      const t = entries.find(e => e.id === id);
+      if (t) t.endSlotNo = endSlotNo;
+    }, '走行終了枠を更新しました');
   }
 
   async function openPresetModal() {
@@ -1627,6 +1744,14 @@
     onOperationModeChanged(typeof operationMode !== 'undefined' ? operationMode : 'normal');
   });
 
+  function getLastRev() {
+    return lastRev;
+  }
+
+  function hasInFlightMutation() {
+    return inFlightMutations > 0;
+  }
+
   window.V2 = {
     switchAppView,
     onOperationModeChanged,
@@ -1634,6 +1759,8 @@
     isCenterView,
     renderActiveView,
     ingestV2Data,
+    getLastRev,
+    hasInFlightMutation,
     onTick,
     openAddEntryModal,
     openEditEntryModal,

@@ -1,6 +1,76 @@
 /**
- * サーキット受付・管制 統合システム v2 - 集計ロジック ＆ 総合シート書き出し
+ * サーキット受付・管制 統合システム v2 - 集計ロジック ＆ 総合シート書き出し ＆ 高速キャッシュ
  */
+
+const CACHE_KEY_NORMAL = 'rc_v2_normal_payload';
+const CACHE_KEY_EVENT  = 'rc_v2_event_payload';
+const CACHE_KEY_REV    = 'rc_v2_normal_rev';
+const CACHE_TTL_SEC    = 300; // 5分（書き込み時に即更新されるため常に最新）
+
+function getScriptCacheSafe_() {
+  try { return CacheService.getScriptCache(); } catch (e) { return null; }
+}
+
+function invalidateAllCaches_() {
+  const cache = getScriptCacheSafe_();
+  if (!cache) return;
+  try { cache.removeAll([CACHE_KEY_NORMAL, CACHE_KEY_EVENT, CACHE_KEY_REV]); } catch (e) {}
+}
+
+function writeNormalCache_(state) {
+  const cache = getScriptCacheSafe_();
+  if (!cache || !state) return;
+  try {
+    const rev = state.rev || String(Date.now());
+    state.rev = rev;
+    const payload = JSON.stringify({
+      ok: true,
+      version: 2,
+      mode: 'normal',
+      rev: rev,
+      updatedAt: state.updatedAt,
+      passCodeRequired: Boolean(getStaffPasscode_()),
+      geminiConfigured: Boolean(getGeminiApiKey_()),
+      slots: state.slots,
+      entries: state.entries,
+      passKarts: state.passKarts,
+      stats: state.stats
+    });
+    // CacheService 1エントリ上限100KB未満なら高速キャッシュに保存
+    if (payload.length < 95000) {
+      cache.put(CACHE_KEY_NORMAL, payload, CACHE_TTL_SEC);
+      cache.put(CACHE_KEY_REV, rev, CACHE_TTL_SEC);
+    } else {
+      cache.removeAll([CACHE_KEY_NORMAL, CACHE_KEY_REV]);
+    }
+  } catch (e) {}
+}
+
+function readNormalCache_() {
+  const cache = getScriptCacheSafe_();
+  if (!cache) return null;
+  try {
+    const raw = cache.get(CACHE_KEY_NORMAL);
+    const rev = cache.get(CACHE_KEY_REV);
+    if (raw) return { raw: raw, rev: rev || '' };
+  } catch (e) {}
+  return null;
+}
+
+function writeEventCache_(eventObj) {
+  const cache = getScriptCacheSafe_();
+  if (!cache || !eventObj) return;
+  try {
+    const payload = JSON.stringify(eventObj);
+    if (payload.length < 95000) cache.put(CACHE_KEY_EVENT, payload, CACHE_TTL_SEC);
+  } catch (e) {}
+}
+
+function readEventCache_() {
+  const cache = getScriptCacheSafe_();
+  if (!cache) return null;
+  try { return cache.get(CACHE_KEY_EVENT); } catch (e) { return null; }
+}
 
 /**
  * 受付ログから有効エントリー一覧を取得
@@ -102,11 +172,11 @@ function isPassKartActiveAtSlot_(entry, slotNo) {
 }
 
 /**
- * 現在の一般営業状態を一括算出（受付・センター・カート小屋・タイマー共通）
+ * 現在の一般営業状態を一括算出（メモリ上の entries / statusMap を渡せば再読み込みを省略可能）
  */
-function computeNormalState_(ss) {
-  const entries = readEntries_(ss, false);
-  const statusMap = readSlotStatuses_(ss);
+function computeNormalState_(ss, preloadedEntries, preloadedStatusMap) {
+  const entries = Array.isArray(preloadedEntries) ? preloadedEntries : readEntries_(ss, false);
+  const statusMap = preloadedStatusMap || readSlotStatuses_(ss);
 
   const passEntries = entries.filter(e => e.category === '持込カート');
   const passKarts = passEntries.map(e => {
@@ -239,12 +309,23 @@ function computeNormalState_(ss) {
   const stats = computeDailyStats_(entries);
 
   return {
+    rev: String(Date.now()),
     updatedAt: formatNow_(ss, 'yyyy/MM/dd HH:mm:ss'),
     slots: slots,
     entries: entries,
     passKarts: passKarts,
     stats: stats
   };
+}
+
+/**
+ * 「総合」シートのセンターチェック（J列）1セルだけ超高速更新
+ */
+function syncSummaryCheckCellOnly_(ss, slotNo, isChecked) {
+  const sh = ss.getSheetByName(SH_SUMMARY);
+  if (!sh) return;
+  const row = slotNo <= 7 ? (slotNo + 2) : (slotNo + 4);
+  sh.getRange(row, 10).setValue(isChecked ? '👍' : '未確認');
 }
 
 function computeDailyStats_(entries) {

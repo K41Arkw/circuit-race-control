@@ -109,9 +109,10 @@ function resetData(options) {
     stSh.getRange(2, 1, rows.length, STATUS_HEADERS.length).setValues(rows);
   }
 
-  // 5. 総合シートを空き状態へ再生成
+  // 5. 総合シートを空き状態へ再生成 ＆ キャッシュ更新
   const freshState = computeNormalState_(ss);
   syncSummarySheet_(ss, freshState);
+  writeNormalCache_(freshState);
   SpreadsheetApp.flush();
 
   if (ui) {
