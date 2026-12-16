@@ -9,8 +9,9 @@ const SH_EVENT   = '走行会';
 const SH_PRESETS = '走行会プリセット';
 const SH_ARCHIVE = '月別実績ログ';
 
-const PROP_PASSCODE = 'STAFF_PASSCODE';
-const PROP_WEBHOOK  = 'DISCORD_WEBHOOK_URL';
+const PROP_PASSCODE   = 'STAFF_PASSCODE';
+const PROP_WEBHOOK    = 'DISCORD_WEBHOOK_URL';
+const PROP_GEMINI_KEY = 'GEMINI_API_KEY';
 
 const VALID_CATEGORIES = ['4輪', 'MOSKIN', 'なんでも', '持込カート', 'レンタルカート', '貸切'];
 
@@ -98,6 +99,10 @@ function getStaffPasscode_() {
   return String(PropertiesService.getScriptProperties().getProperty(PROP_PASSCODE) || '').trim();
 }
 
+function getGeminiApiKey_() {
+  return String(PropertiesService.getScriptProperties().getProperty(PROP_GEMINI_KEY) || '').trim();
+}
+
 /**
  * スプレッドシートを開いた時にカスタムメニューを追加
  */
@@ -108,10 +113,33 @@ function onOpen() {
     .addItem('② 「総合」シートを再集計・更新', 'manualRebuildSummary')
     .addSeparator()
     .addItem('③ スタッフ用パスコードを設定', 'setStaffPasscodePrompt')
-    .addItem('④ Discord テスト通知を送信', 'testDiscord')
+    .addItem('④ Gemini APIキーを設定（スクショ読込用）', 'setGeminiApiKeyPrompt')
+    .addItem('⑤ Discord テスト通知を送信', 'testDiscord')
     .addSeparator()
-    .addItem('⑤ 当日データリセット（実績アーカイブ付き）', 'resetData')
+    .addItem('⑥ 当日データリセット（実績アーカイブ付き）', 'resetData')
     .addToUi();
+}
+
+/**
+ * メニューから Gemini API キーを安全に設定
+ */
+function setGeminiApiKeyPrompt() {
+  const ui = SpreadsheetApp.getUi();
+  const current = getGeminiApiKey_();
+  const res = ui.prompt(
+    'Gemini APIキー設定（走行会スクショ読込用）',
+    'Google AI Studio (https://aistudio.google.com/apikey) で発行した APIキー（AIza...）を貼り付けてください。' +
+      (current ? '\n（現在設定済み）' : '\n（現在未設定）'),
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (res.getSelectedButton() !== ui.Button.OK) return;
+  const val = String(res.getResponseText() || '').trim();
+  if (!val) {
+    ui.alert('APIキーが空のため変更しませんでした。');
+    return;
+  }
+  PropertiesService.getScriptProperties().setProperty(PROP_GEMINI_KEY, val);
+  ui.alert('完了', 'Gemini APIキーを保存しました。統合アプリの走行会モードからスクショ読込が利用できます。', ui.ButtonSet.OK);
 }
 
 /**

@@ -23,6 +23,7 @@ function doGet(e) {
       mode: 'normal',
       updatedAt: state.updatedAt,
       passCodeRequired: Boolean(getStaffPasscode_()),
+      geminiConfigured: Boolean(getGeminiApiKey_()),
       slots: state.slots,
       entries: state.entries,
       passKarts: state.passKarts,
@@ -64,6 +65,11 @@ function doPost(e) {
     return createJsonOutput_({ ok: true, verified: true });
   }
 
+  // Gemini 画像解析はシートロックを取らずに並列実行（他端末の受付操作をブロックしない）
+  if (action === 'parseEventImage') {
+    return createJsonOutput_(parseEventImagesWithGemini_(body.images || []));
+  }
+
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
@@ -90,6 +96,9 @@ function doPost(e) {
     } else if (action === 'applyEventPreset') {
       const applied = applyPresetToEventSheet_(ss, String(body.presetName || ''));
       result = { ok: true, applied: applied, eventData: buildEventResponse_(ss) };
+    } else if (action === 'saveEventSchedule') {
+      const saved = saveEventScheduleToSheet_(ss, body.payload || {});
+      result = { ok: true, saved: saved, eventData: buildEventResponse_(ss) };
     } else if (action === 'resetDaily') {
       result = resetData({ skipUi: true });
     } else {
@@ -320,7 +329,7 @@ function buildEventResponse_(ss) {
     }
   }
 
-  return { ok: true, version: 2, mode: 'event', eventName: eventName, slots: slots, presets: presets };
+  return { ok: true, version: 2, mode: 'event', eventName: eventName, geminiConfigured: Boolean(getGeminiApiKey_()), slots: slots, presets: presets };
 }
 
 function createGasResponse_(e, obj) {

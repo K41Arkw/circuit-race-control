@@ -454,6 +454,29 @@
       }
       return { ok: true, applied: pr };
     }
+    if (action === 'parseEventImage') {
+      return {
+        ok: true,
+        model: 'demo-mock',
+        eventName: 'サンプル走行会（デモ解析）',
+        slots: [
+          { group: '受付・ドラミ', session: '', start: '08:00', end: '08:45', isRunning: false, note: '非走行' },
+          { group: '初級', session: '1本目', start: '09:00', end: '09:15', isRunning: true, note: '' },
+          { group: '中級', session: '1本目', start: '09:15', end: '09:30', isRunning: true, note: '' },
+          { group: '上級', session: '1本目', start: '09:30', end: '09:45', isRunning: true, note: '' },
+          { group: '昼休み', session: '', start: '12:00', end: '13:00', isRunning: false, note: '非走行' }
+        ]
+      };
+    }
+    if (action === 'saveEventSchedule') {
+      const p = data.payload || {};
+      if (p.saveAsPreset) {
+        const pname = p.presetName || p.eventName || '走行会';
+        eventPresets = eventPresets.filter(x => x.name !== pname);
+        eventPresets.push({ name: pname, eventName: p.eventName || pname, slots: p.slots || [] });
+      }
+      return { ok: true, saved: { eventName: p.eventName, count: (p.slots || []).length }, eventData: { ok: true, mode: 'event', eventName: p.eventName, slots: p.slots || [], presets: eventPresets } };
+    }
     if (action === 'resetDaily') {
       demoEntries = [];
       Object.values(demoStatuses).forEach(st => { st.checked = false; st.forceKart = false; st.checkedAt = ''; });
@@ -593,7 +616,10 @@
           <div class="bg-[#1b1f24] border border-[#2d333b] rounded-xl p-3 space-y-2">
             <div class="flex items-center justify-between gap-2 border-b border-[#2d333b] pb-2">
               <span class="text-xs font-bold text-[#e6edf3]">🏁 走行会スケジュール一覧</span>
-              <button onclick="V2.openPresetModal()" class="px-2.5 py-1 rounded-md bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-[11px] font-bold text-[#e6edf3]">プリセット読込</button>
+              <div class="flex items-center gap-1.5">
+                <button onclick="V2.openEventImportModal()" class="px-2.5 py-1 rounded-md bg-[#2f81f7] hover:bg-[#388bfd] text-[11px] font-bold text-white">📷 スクショ読込</button>
+                <button onclick="V2.openPresetModal()" class="px-2.5 py-1 rounded-md bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-[11px] font-bold text-[#e6edf3]">プリセット</button>
+              </div>
             </div>
             <div class="space-y-1.5">${rowsHtml}</div>
           </div>
@@ -1246,6 +1272,334 @@
     window.location.replace(u.toString());
   }
 
+  // ===== 走行会スクショ／PDF自動読込 ＆ プレビュー編集 =====
+  let evImpFiles = []; // [{ name, mimeType, data, previewUrl, sizeKb }]
+  let evImpRows = [];  // [{ checked, group, session, start, end, isRunning, note }]
+  let evImpPasteBound = false;
+
+  const CLIENT_SCHEDULE_PROMPT = [
+    '添付のサーキット走行会スケジュール表から、イベント名とすべての枠を抽出し、以下のJSON形式のみを出力してください（余計な説明文は不要）。',
+    '時刻は24時間表記のHH:MM（終了時刻が省略されていれば所要時間や次枠から計算補完）。',
+    '受付・ドラミ・昼休み・表彰式・デモラン等の非走行項目は isRunning: false にしてください。',
+    '',
+    '{"eventName":"イベント名","slots":[{"group":"A","session":"1本目","start":"09:00","end":"09:15","isRunning":true,"note":""}]}'
+  ].join('\n');
+
+  function openEventImportModal() {
+    switchEventImportTab('img');
+    const st = document.getElementById('evimp-status-msg');
+    if (st) st.textContent = evImpFiles.length ? `${evImpFiles.length}件のファイルを選択中` : '画像またはPDFを選択してください';
+    renderEventImportFileList();
+    renderEventImportPreview();
+    openModal('event-import-modal');
+
+    if (!evImpPasteBound) {
+      evImpPasteBound = true;
+      window.addEventListener('paste', onEventImportPaste);
+      const dz = document.getElementById('evimp-dropzone');
+      if (dz) {
+        dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('border-[#2f81f7]'); });
+        dz.addEventListener('dragleave', () => dz.classList.remove('border-[#2f81f7]'));
+        dz.addEventListener('drop', e => {
+          e.preventDefault();
+          dz.classList.remove('border-[#2f81f7]');
+          if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+            handleEventFilesSelected(e.dataTransfer.files);
+          }
+        });
+      }
+    }
+  }
+
+  function closeEventImportModal() {
+    closeModal('event-import-modal');
+  }
+
+  function onEventImportPaste(e) {
+    const modal = document.getElementById('event-import-modal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    const items = e.clipboardData && e.clipboardData.items ? Array.from(e.clipboardData.items) : [];
+    const files = items.filter(it => it.kind === 'file' && (it.type.startsWith('image/') || it.type === 'application/pdf')).map(it => it.getAsFile()).filter(Boolean);
+    if (files.length) {
+      e.preventDefault();
+      handleEventFilesSelected(files);
+      showToast(`クリップボードから ${files.length} 件の画像を追加しました`);
+    }
+  }
+
+  function switchEventImportTab(tab) {
+    const isImg = tab === 'img';
+    document.getElementById('evimp-tab-img').classList.toggle('hidden', !isImg);
+    document.getElementById('evimp-tab-json').classList.toggle('hidden', isImg);
+    document.getElementById('evimp-tab-btn-img').className = isImg
+      ? 'px-4 py-2 rounded-t-lg font-bold text-xs md:text-sm bg-[#1b1f24] text-[#e6edf3] border-t border-x border-[#2d333b]'
+      : 'px-4 py-2 rounded-t-lg font-bold text-xs md:text-sm text-[#8b949e] hover:text-[#e6edf3]';
+    document.getElementById('evimp-tab-btn-json').className = !isImg
+      ? 'px-4 py-2 rounded-t-lg font-bold text-xs md:text-sm bg-[#1b1f24] text-[#e6edf3] border-t border-x border-[#2d333b]'
+      : 'px-4 py-2 rounded-t-lg font-bold text-xs md:text-sm text-[#8b949e] hover:text-[#e6edf3]';
+  }
+
+  function compressImageFile(file, maxSide = 1600, quality = 0.85) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('ファイル読み込みに失敗しました'));
+      reader.onload = () => {
+        if (file.type === 'application/pdf') {
+          const dataUrl = String(reader.result || '');
+          const base64 = dataUrl.split(',')[1] || '';
+          resolve({ name: file.name || 'schedule.pdf', mimeType: 'application/pdf', data: base64, previewUrl: '', sizeKb: Math.round((base64.length * 0.75) / 1024) });
+          return;
+        }
+        const img = new Image();
+        img.onerror = () => reject(new Error('画像のデコードに失敗しました'));
+        img.onload = () => {
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (w > maxSide || h > maxSide) {
+            const scale = maxSide / Math.max(w, h);
+            w = Math.round(w * scale);
+            h = Math.round(h * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          const base64 = dataUrl.split(',')[1] || '';
+          resolve({ name: file.name || 'screenshot.jpg', mimeType: 'image/jpeg', data: base64, previewUrl: dataUrl, sizeKb: Math.round((base64.length * 0.75) / 1024) });
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleEventFilesSelected(fileList) {
+    const arr = Array.from(fileList || []);
+    if (!arr.length) return;
+    const st = document.getElementById('evimp-status-msg');
+    if (st) st.textContent = '画像を最適化中...';
+    for (const f of arr) {
+      if (evImpFiles.length >= 5) { showToast('ファイルは最大5件までです', 'warn'); break; }
+      try {
+        const prepared = await compressImageFile(f);
+        if (prepared.sizeKb > 4500) {
+          showToast(`${prepared.name} のサイズが大きすぎます（4.5MB以下にしてください）`, 'error');
+          continue;
+        }
+        evImpFiles.push(prepared);
+      } catch (err) {
+        showToast(err.message || 'ファイル処理エラー', 'error');
+      }
+    }
+    const inp = document.getElementById('event-img-input');
+    if (inp) inp.value = '';
+    if (st) st.textContent = `${evImpFiles.length}件のファイルを準備完了（「AIでスケジュールを読み取る」を押してください）`;
+    renderEventImportFileList();
+  }
+
+  function removeEventImportFile(idx) {
+    evImpFiles.splice(idx, 1);
+    renderEventImportFileList();
+    const st = document.getElementById('evimp-status-msg');
+    if (st) st.textContent = evImpFiles.length ? `${evImpFiles.length}件のファイルを選択中` : '画像またはPDFを選択してください';
+  }
+
+  function renderEventImportFileList() {
+    const el = document.getElementById('evimp-file-list');
+    if (!el) return;
+    if (!evImpFiles.length) {
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+      el.innerHTML = '';
+      return;
+    }
+    el.classList.remove('hidden');
+    el.classList.add('flex');
+    el.innerHTML = evImpFiles.map((f, i) => `
+      <div class="relative bg-[#15181d] border border-[#2d333b] rounded-lg p-1.5 flex items-center gap-2 max-w-[220px]">
+        ${f.previewUrl
+          ? `<img src="${f.previewUrl}" class="w-10 h-10 object-cover rounded border border-[#30363d] shrink-0" />`
+          : `<div class="w-10 h-10 rounded bg-[#232830] flex items-center justify-center text-xs font-bold text-[#58a6ff] shrink-0">PDF</div>`}
+        <div class="min-w-0 text-[11px]">
+          <div class="font-bold text-[#e6edf3] truncate">${esc(f.name)}</div>
+          <div class="text-[#8b949e]">${f.sizeKb} KB</div>
+        </div>
+        <button onclick="V2.removeEventImportFile(${i})" class="ml-1 px-1.5 py-0.5 rounded bg-[#232830] hover:bg-[#da3633]/30 text-[#f85149] text-[10px] font-bold">✕</button>
+      </div>`).join('');
+  }
+
+  async function runGeminiScheduleParse() {
+    if (!evImpFiles.length) {
+      showToast('先にスクショまたはPDFを選択（またはCtrl+Vで貼り付け）してください', 'warn');
+      return;
+    }
+    const btn = document.getElementById('evimp-parse-btn');
+    const st = document.getElementById('evimp-status-msg');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ AI解析中（5〜15秒ほどかかります）...'; }
+    if (st) st.textContent = 'Gemini API へ送信してスケジュール表を読み取っています...';
+
+    try {
+      const payloadImages = evImpFiles.map(f => ({ mimeType: f.mimeType, data: f.data }));
+      const res = await postGasAction('parseEventImage', { images: payloadImages });
+      if (res && res.ok) {
+        applyParsedScheduleToPreview(res.eventName || '', res.slots || []);
+        if (st) st.textContent = `✅ 解析完了（${(res.slots || []).length}件抽出 / モデル: ${res.model || 'Gemini'}）。内容を確認して反映してください。`;
+        showToast(`${(res.slots || []).length}枠を読み取りました！内容を確認してください`);
+      } else {
+        if (st) st.textContent = '解析できませんでした。APIキー設定または画像を確認してください。';
+      }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '✨ AIでスケジュールを読み取る'; }
+    }
+  }
+
+  function copySchedulePrompt() {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(CLIENT_SCHEDULE_PROMPT).then(() => showToast('AI用プロンプトをコピーしました'));
+    } else {
+      prompt('以下のプロンプトをコピーしてください', CLIENT_SCHEDULE_PROMPT);
+    }
+  }
+
+  function loadEventImportFromJsonText() {
+    const raw = (document.getElementById('evimp-json-input').value || '').trim()
+      .replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
+    if (!raw) return showToast('JSONテキストを貼り付けてください', 'warn');
+    try {
+      const parsed = JSON.parse(raw);
+      const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.slots) ? parsed.slots : []);
+      if (!list.length) throw new Error('slots が空です');
+      applyParsedScheduleToPreview(parsed.eventName || '', list);
+      showToast(`${list.length}枠をプレビューに展開しました`);
+    } catch (err) {
+      showToast('JSONの形式が正しくありません', 'error');
+    }
+  }
+
+  function applyParsedScheduleToPreview(eventName, list) {
+    const nameEl = document.getElementById('evimp-event-name');
+    if (nameEl) nameEl.value = eventName || '';
+    evImpRows = (list || []).map(r => {
+      const isRun = r.isRunning !== undefined ? Boolean(r.isRunning) : true;
+      return {
+        checked: isRun,
+        group: String(r.group || '').trim() || 'A',
+        session: String(r.session || '').trim(),
+        start: String(r.start || '').trim(),
+        end: String(r.end || '').trim(),
+        isRunning: isRun,
+        note: String(r.note || '').trim()
+      };
+    });
+    renderEventImportPreview();
+  }
+
+  function renderEventImportPreview() {
+    const sec = document.getElementById('evimp-preview-section');
+    const tbody = document.getElementById('evimp-preview-tbody');
+    const cntEl = document.getElementById('evimp-selected-count');
+    const applyBtn = document.getElementById('evimp-apply-btn');
+    if (!sec || !tbody) return;
+
+    if (!evImpRows.length) {
+      sec.classList.add('hidden');
+      if (cntEl) cntEl.textContent = '反映対象: 0枠';
+      if (applyBtn) applyBtn.disabled = true;
+      return;
+    }
+
+    sec.classList.remove('hidden');
+    tbody.innerHTML = evImpRows.map((r, i) => `
+      <tr class="border-b border-[#2d333b] ${r.checked ? '' : 'opacity-50'}">
+        <td class="py-1.5 px-2 text-center">
+          <input type="checkbox" ${r.checked ? 'checked' : ''} onchange="V2.updateEventPreviewField(${i}, 'checked', this.checked)" class="w-4 h-4 accent-[#2f81f7]" />
+        </td>
+        <td class="py-1.5 px-1.5">
+          <input type="time" value="${esc(r.start)}" onchange="V2.updateEventPreviewField(${i}, 'start', this.value)" class="bg-[#121417] border border-[#30363d] rounded px-1.5 py-1 text-xs font-mono font-bold text-[#e6edf3]" />
+        </td>
+        <td class="py-1.5 px-1.5">
+          <input type="time" value="${esc(r.end)}" onchange="V2.updateEventPreviewField(${i}, 'end', this.value)" class="bg-[#121417] border border-[#30363d] rounded px-1.5 py-1 text-xs font-mono font-bold text-[#e6edf3]" />
+        </td>
+        <td class="py-1.5 px-1.5">
+          <input type="text" value="${esc(r.group)}" onchange="V2.updateEventPreviewField(${i}, 'group', this.value)" class="w-28 md:w-36 bg-[#121417] border border-[#30363d] rounded px-2 py-1 text-xs font-bold text-[#e6edf3]" />
+        </td>
+        <td class="py-1.5 px-1.5">
+          <input type="text" value="${esc(r.session)}" onchange="V2.updateEventPreviewField(${i}, 'session', this.value)" class="w-24 bg-[#121417] border border-[#30363d] rounded px-2 py-1 text-xs font-bold text-[#c9d1d9]" />
+        </td>
+        <td class="py-1.5 px-2 text-[11px]">
+          ${!r.isRunning ? '<span class="px-1.5 py-0.5 rounded bg-[#232830] text-[#e3b341] font-bold mr-1">非走行候補</span>' : '<span class="px-1.5 py-0.5 rounded bg-[#238636]/20 text-[#3fb950] font-bold mr-1">走行</span>'}
+          <span class="text-[#8b949e]">${esc(r.note)}</span>
+        </td>
+        <td class="py-1.5 px-2 text-center">
+          <button onclick="V2.removeEventPreviewRow(${i})" class="text-[#f85149] hover:text-white font-bold px-1">✕</button>
+        </td>
+      </tr>`).join('');
+
+    const selected = evImpRows.filter(r => r.checked).length;
+    if (cntEl) cntEl.textContent = `反映対象: ${selected}枠 / 全${evImpRows.length}行`;
+    if (applyBtn) applyBtn.disabled = selected === 0;
+  }
+
+  function updateEventPreviewField(idx, field, val) {
+    if (!evImpRows[idx]) return;
+    evImpRows[idx][field] = val;
+    if (field === 'checked') renderEventImportPreview();
+  }
+
+  function setEventPreviewChecks(mode) {
+    evImpRows.forEach(r => { r.checked = mode === 'all' ? true : r.isRunning; });
+    renderEventImportPreview();
+  }
+
+  function addEventPreviewRow() {
+    const last = evImpRows[evImpRows.length - 1];
+    evImpRows.push({ checked: true, group: 'A', session: '1本目', start: last ? last.end : '09:00', end: last ? last.end : '09:15', isRunning: true, note: '手動追加' });
+    renderEventImportPreview();
+  }
+
+  function removeEventPreviewRow(idx) {
+    evImpRows.splice(idx, 1);
+    renderEventImportPreview();
+  }
+
+  async function saveEventImportToSheet() {
+    const selected = evImpRows.filter(r => r.checked && r.start && r.end);
+    if (!selected.length) return showToast('反映する枠を1件以上チェックしてください', 'warn');
+
+    const eventName = (document.getElementById('evimp-event-name').value || '').trim() || '走行会';
+    const saveAsPreset = Boolean(document.getElementById('evimp-save-preset').checked);
+    const presetName = (document.getElementById('evimp-preset-name').value || '').trim() || eventName;
+
+    const btn = document.getElementById('evimp-apply-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'シートへ反映中...'; }
+    try {
+      const res = await postGasAction('saveEventSchedule', {
+        payload: {
+          eventName,
+          slots: selected.map(r => ({ group: r.group, session: r.session || '1本目', start: r.start, end: r.end })),
+          saveAsPreset,
+          presetName
+        }
+      });
+      if (res && res.ok) {
+        closeEventImportModal();
+        if (res.eventData && Array.isArray(res.eventData.presets)) eventPresets = res.eventData.presets;
+        if (typeof switchOperationMode === 'function') switchOperationMode('event');
+        if (res.eventData && typeof applyIncomingGasSlots === 'function') {
+          applyIncomingGasSlots(res.eventData.slots, document.getElementById('sync-status-msg'), res.eventData.eventName);
+        }
+        renderActiveView();
+        showToast(`✅ 「${eventName}」（${selected.length}枠）を走行会シートへ反映しました` + (saveAsPreset ? '（プリセット保存済）' : ''));
+      }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '✅ 走行会シートへ反映（全端末同期）'; }
+    }
+  }
+
   // ===== 初期化 =====
   window.addEventListener('DOMContentLoaded', () => {
     staffPin = localStorage.getItem(V2_KEYS.pin) || '';
@@ -1302,6 +1656,19 @@
     setManualMonitorTime,
     openRkTimerView,
     toggleDemoMode,
-    hardReloadApp
+    hardReloadApp,
+    openEventImportModal,
+    closeEventImportModal,
+    switchEventImportTab,
+    handleEventFilesSelected,
+    removeEventImportFile,
+    runGeminiScheduleParse,
+    copySchedulePrompt,
+    loadEventImportFromJsonText,
+    updateEventPreviewField,
+    setEventPreviewChecks,
+    addEventPreviewRow,
+    removeEventPreviewRow,
+    saveEventImportToSheet
   };
 })();

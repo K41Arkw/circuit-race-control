@@ -105,7 +105,10 @@
         <span class="bg-[#2f81f7]/15 text-[#58a6ff] border border-[#2f81f7]/30 text-[10px] font-bold px-2 py-0.5 rounded shrink-0">EVENT</span>
         <span id="event-name-display" class="text-base md:text-2xl font-black text-[#e6edf3] tracking-wide truncate">走行会</span>
       </div>
-      <button onclick="openModal('schedule-modal'); switchScheduleTab('sheet');" class="text-xs text-[#8b949e] hover:text-[#e6edf3] font-bold shrink-0 ml-2">編集/同期</button>
+      <div class="flex items-center gap-2 shrink-0 ml-2">
+        <button onclick="V2.openEventImportModal()" class="px-2.5 py-1 rounded-md bg-[#2f81f7] hover:bg-[#388bfd] text-xs text-white font-bold">📷 スクショ読込</button>
+        <button onclick="openModal('schedule-modal'); switchScheduleTab('sheet');" class="text-xs text-[#8b949e] hover:text-[#e6edf3] font-bold">編集/同期</button>
+      </div>
     </div>
 
     <!-- 現在の枠情報カード -->
@@ -382,9 +385,115 @@
     <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-lg w-full max-h-[85dvh] flex flex-col shadow-2xl">
       <div class="flex items-center justify-between border-b border-[#2d333b] px-5 py-3">
         <h2 class="text-base font-bold text-[#e6edf3]">🏁 走行会プリセット読込</h2>
-        <button onclick="closeModal('preset-modal')" class="text-[#8b949e] hover:text-[#e6edf3] text-xl font-bold px-2">✕</button>
+        <div class="flex items-center gap-2">
+          <button onclick="closeModal('preset-modal'); V2.openEventImportModal();" class="px-2.5 py-1 rounded-md bg-[#2f81f7] hover:bg-[#388bfd] text-xs font-bold text-white">📷 スクショから新規作成</button>
+          <button onclick="closeModal('preset-modal')" class="text-[#8b949e] hover:text-[#e6edf3] text-xl font-bold px-2">✕</button>
+        </div>
       </div>
       <div id="preset-list-container" class="p-4 overflow-y-auto space-y-2 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- モーダル7: 走行会スクショ／PDF自動読込 ＆ プレビュー編集 -->
+  <div id="event-import-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-3 z-[60]">
+    <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-4xl w-full max-h-[92dvh] flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[#2d333b] px-5 py-3">
+        <h2 class="text-base md:text-lg font-bold text-[#e6edf3]">📷 走行会スケジュール スクショ／PDF自動読込</h2>
+        <button onclick="V2.closeEventImportModal()" class="text-[#8b949e] hover:text-[#e6edf3] text-xl font-bold px-2">✕</button>
+      </div>
+
+      <!-- タブ切替 -->
+      <div class="flex border-b border-[#2d333b] px-5 pt-2 gap-2 bg-[#15181d]">
+        <button id="evimp-tab-btn-img" onclick="V2.switchEventImportTab('img')" class="px-4 py-2 rounded-t-lg font-bold text-xs md:text-sm bg-[#1b1f24] text-[#e6edf3] border-t border-x border-[#2d333b]">1. 画像・PDF自動解析 (Gemini)</button>
+        <button id="evimp-tab-btn-json" onclick="V2.switchEventImportTab('json')" class="px-4 py-2 rounded-t-lg font-bold text-xs md:text-sm text-[#8b949e] hover:text-[#e6edf3]">2. プロンプト / JSON貼付 (代替)</button>
+      </div>
+
+      <div class="p-4 md:p-5 overflow-y-auto flex-1 space-y-4 text-sm">
+        <!-- タブ1: 画像・PDF自動解析 -->
+        <div id="evimp-tab-img" class="space-y-3">
+          <div id="evimp-dropzone" class="bg-[#15181d] border-2 border-dashed border-[#30363d] hover:border-[#2f81f7] rounded-xl p-4 text-center space-y-2 transition">
+            <div class="text-xs md:text-sm font-bold text-[#e6edf3]">タイムスケジュールのスクショ・写真・PDFを選択（最大5枚）</div>
+            <div class="text-[11px] text-[#8b949e]">PCならスクショを撮ってそのまま <span class="px-1.5 py-0.5 rounded bg-[#232830] text-[#e6edf3] font-mono">Ctrl + V</span> で貼り付けできます</div>
+            <div class="pt-1 flex flex-wrap justify-center gap-2">
+              <label class="px-4 py-2 rounded-lg bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-xs font-bold text-[#e6edf3] cursor-pointer">
+                📁 ファイルを選ぶ（画像 / PDF）
+                <input type="file" id="event-img-input" accept="image/*,application/pdf" multiple class="hidden" onchange="V2.handleEventFilesSelected(this.files)" />
+              </label>
+            </div>
+          </div>
+
+          <div id="evimp-file-list" class="hidden flex-wrap gap-2"></div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div id="evimp-status-msg" class="text-xs font-bold text-[#8b949e]"></div>
+            <button id="evimp-parse-btn" onclick="V2.runGeminiScheduleParse()" class="px-5 py-2.5 rounded-lg bg-[#2f81f7] hover:bg-[#388bfd] disabled:opacity-50 text-xs md:text-sm font-bold text-white">✨ AIでスケジュールを読み取る</button>
+          </div>
+        </div>
+
+        <!-- タブ2: プロンプト / JSON貼付 -->
+        <div id="evimp-tab-json" class="hidden space-y-3">
+          <div class="bg-[#15181d] border border-[#2d333b] rounded-xl p-3.5 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold text-[#c9d1d9]">APIキー未設定時や上限時の代替手段（普段のGemini/ChatGPTでJSON化して貼付）</span>
+              <button onclick="V2.copySchedulePrompt()" class="px-3 py-1.5 rounded-lg bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-xs font-bold text-[#e6edf3]">📋 AI用プロンプトをコピー</button>
+            </div>
+            <textarea id="evimp-json-input" rows="4" placeholder='{"eventName":"〇〇走行会","slots":[{"group":"A","session":"1本目","start":"09:00","end":"09:15","isRunning":true}]}' class="w-full bg-[#121417] border border-[#30363d] rounded-lg p-2.5 font-mono text-xs text-[#e6edf3]"></textarea>
+            <div class="flex justify-end">
+              <button onclick="V2.loadEventImportFromJsonText()" class="px-4 py-1.5 rounded-lg bg-[#2f81f7] hover:bg-[#388bfd] text-xs font-bold text-white">プレビューへ展開</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 解析結果プレビュー ＆ 手直しテーブル -->
+        <div id="evimp-preview-section" class="hidden space-y-3 pt-3 border-t border-[#2d333b]">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-[#e6edf3]">解析結果の確認・修正（チェックONの枠を「走行会」シートへ反映）</h3>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button onclick="V2.setEventPreviewChecks('running')" class="px-2.5 py-1 rounded-md bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-[11px] font-bold text-[#c9d1d9]">走行枠のみON</button>
+              <button onclick="V2.setEventPreviewChecks('all')" class="px-2.5 py-1 rounded-md bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-[11px] font-bold text-[#c9d1d9]">すべてON</button>
+              <button onclick="V2.addEventPreviewRow()" class="px-2.5 py-1 rounded-md bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-[11px] font-bold text-[#58a6ff]">＋ 1行追加</button>
+            </div>
+          </div>
+
+          <div class="bg-[#15181d] border border-[#2d333b] rounded-lg p-3 flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold text-[#8b949e]">イベント名</span>
+            <input type="text" id="evimp-event-name" placeholder="例: 春のサーキット走行会" class="flex-1 min-w-[200px] bg-[#121417] border border-[#30363d] rounded-lg px-3 py-1.5 text-sm font-bold text-[#e6edf3]" />
+          </div>
+
+          <div class="overflow-x-auto bg-[#15181d] border border-[#2d333b] rounded-xl">
+            <table class="w-full text-left text-xs">
+              <thead class="text-[11px] text-[#8b949e] border-b border-[#2d333b] bg-[#121417]">
+                <tr>
+                  <th class="py-2 px-2 text-center w-10">反映</th>
+                  <th class="py-2 px-2">開始</th>
+                  <th class="py-2 px-2">終了</th>
+                  <th class="py-2 px-2">グループ名</th>
+                  <th class="py-2 px-2">本数 / 区分</th>
+                  <th class="py-2 px-2">判定・メモ</th>
+                  <th class="py-2 px-2 w-10"></th>
+                </tr>
+              </thead>
+              <tbody id="evimp-preview-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="bg-[#15181d] border border-[#2d333b] rounded-lg p-3 flex flex-wrap items-center gap-3">
+            <label class="flex items-center gap-2 text-xs font-bold text-[#c9d1d9] cursor-pointer">
+              <input type="checkbox" id="evimp-save-preset" onchange="document.getElementById('evimp-preset-name').classList.toggle('hidden', !this.checked)" class="w-4 h-4 accent-[#2f81f7]" />
+              <span>このスケジュールを「走行会プリセット」にも保存する</span>
+            </label>
+            <input type="text" id="evimp-preset-name" placeholder="プリセット名（空ならイベント名）" class="hidden flex-1 min-w-[180px] bg-[#121417] border border-[#30363d] rounded-lg px-3 py-1 text-xs font-bold text-[#e6edf3]" />
+          </div>
+        </div>
+      </div>
+
+      <div class="border-t border-[#2d333b] px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+        <span id="evimp-selected-count" class="text-xs font-bold text-[#8b949e]">反映対象: 0枠</span>
+        <div class="flex items-center gap-2">
+          <button onclick="V2.closeEventImportModal()" class="px-4 py-2 rounded-lg bg-[#232830] hover:bg-[#30363d] text-xs font-bold text-[#c9d1d9]">閉じる</button>
+          <button id="evimp-apply-btn" onclick="V2.saveEventImportToSheet()" disabled class="px-5 py-2 rounded-lg bg-[#238636] hover:bg-[#2ea043] disabled:opacity-40 text-sm font-bold text-white">✅ 走行会シートへ反映（全端末同期）</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -474,9 +583,12 @@
             <span class="text-xs font-bold text-[#8b949e]">🏁 走行会イベント名:</span>
             <input type="text" id="event-name-input" oninput="setEventName(this.value)" placeholder="走行会シートのB1セルから自動取得されます" class="flex-1 bg-[#121417] border border-[#30363d] rounded-lg px-3 py-1.5 text-xs font-bold text-[#e6edf3]" />
           </div>
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-xs text-[#8b949e]">連続結合されたカート枠は1行にまとまって表示されます。</span>
-            <button onclick="addEmptySlot()" class="bg-[#2f81f7] hover:bg-[#388bfd] px-3 py-1.5 rounded-lg text-xs font-bold text-white">＋ 1件追加</button>
+            <div class="flex items-center gap-2">
+              <button onclick="closeModal('schedule-modal'); V2.openEventImportModal();" class="bg-[#232830] hover:bg-[#30363d] border border-[#30363d] px-3 py-1.5 rounded-lg text-xs font-bold text-[#58a6ff]">📷 スクショから走行会読込</button>
+              <button onclick="addEmptySlot()" class="bg-[#2f81f7] hover:bg-[#388bfd] px-3 py-1.5 rounded-lg text-xs font-bold text-white">＋ 1件追加</button>
+            </div>
           </div>
           <div id="slot-list-container" class="space-y-1.5"></div>
         </div>
@@ -1538,6 +1650,6 @@
     }
     const escapeHtml = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   </script>
-  <script src="./app-views.js?v=2.6"></script>
+  <script src="./app-views.js?v=2.7"></script>
 </body>
 </html>
