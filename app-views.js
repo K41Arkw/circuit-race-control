@@ -1389,6 +1389,59 @@
     window.location.replace(u.toString());
   }
 
+  // ===== スマホ連携 QRコードモーダル =====
+  let qrRole = 'reception';
+
+  function buildShareUrl(role) {
+    const base = `${window.location.origin}${window.location.pathname}`;
+    const u = new URL(base);
+    u.searchParams.set('view', role || 'reception');
+    const gasUrl = getGasUrl();
+    if (gasUrl) u.searchParams.set('gas', gasUrl);
+    return u.toString();
+  }
+
+  function openQrModal() {
+    qrRole = activeView || 'reception';
+    setQrRole(qrRole);
+    openModal('qr-modal');
+  }
+
+  function setQrRole(role) {
+    qrRole = ['center', 'reception', 'kart'].includes(role) ? role : 'reception';
+    ['center', 'reception', 'kart'].forEach(r => {
+      const btn = document.getElementById('qr-role-' + r);
+      if (!btn) return;
+      btn.className = r === qrRole
+        ? 'px-2 py-2 rounded-lg text-xs font-bold bg-[#2f81f7] text-white'
+        : 'px-2 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b] hover:text-[#e6edf3]';
+    });
+
+    const shareUrl = buildShareUrl(qrRole);
+    const gasUrl = getGasUrl();
+    const box = document.getElementById('qr-code-box');
+    const badge = document.getElementById('qr-gas-badge');
+    if (badge) {
+      badge.textContent = gasUrl
+        ? '✅ GAS連携URL込み（スマホ側のURL設定不要）'
+        : '⚠️ GAS URL未設定（先に「📋 枠/連携」で同期すると自動連携QRになります）';
+      badge.className = gasUrl ? 'text-[11px] font-bold text-[#3fb950]' : 'text-[11px] font-bold text-[#e3b341]';
+    }
+    if (box) {
+      const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(shareUrl)}`;
+      box.innerHTML = `<img src="${qrImgUrl}" alt="スマホ連携QRコード" width="208" height="208" class="w-[208px] h-[208px] rounded" />`;
+    }
+  }
+
+  function copyQrUrl() {
+    const url = buildShareUrl(qrRole);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(() => showToast('連携URLをコピーしました'));
+    } else {
+      prompt('以下の連携URLをコピーしてください', url);
+    }
+  }
+
   // ===== 走行会スクショ／PDF自動読込 ＆ プレビュー編集 =====
   let evImpFiles = []; // [{ name, mimeType, data, previewUrl, sizeKb }]
   let evImpRows = [];  // [{ checked, group, session, start, end, isRunning, note }]
@@ -1784,6 +1837,9 @@
     openRkTimerView,
     toggleDemoMode,
     hardReloadApp,
+    openQrModal,
+    setQrRole,
+    copyQrUrl,
     openEventImportModal,
     closeEventImportModal,
     switchEventImportTab,

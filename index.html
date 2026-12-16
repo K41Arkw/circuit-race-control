@@ -100,6 +100,7 @@
       <button onclick="openModal('clock-modal')" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] px-2.5 py-1 rounded-md text-xs font-bold text-[#c9d1d9]">⏱️ 時刻</button>
       <button onclick="openModal('voice-modal')" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] px-2.5 py-1 rounded-md text-xs font-bold text-[#c9d1d9]">🎙️ 音声</button>
       <button onclick="openModal('schedule-modal')" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] px-2.5 py-1 rounded-md text-xs font-bold text-[#c9d1d9]">📋 枠/連携</button>
+      <button onclick="V2.openQrModal()" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] px-2.5 py-1 rounded-md text-xs font-bold text-[#58a6ff]">📱 スマホ</button>
       <button onclick="V2.hardReloadApp()" title="キャッシュを回避して最新版を再読み込み" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] px-2 py-1 rounded-md text-xs font-bold text-[#8b949e] hover:text-[#e6edf3]">↻</button>
     </div>
   </header>
@@ -502,6 +503,43 @@
           <button onclick="V2.closeEventImportModal()" class="px-4 py-2 rounded-lg bg-[#232830] hover:bg-[#30363d] text-xs font-bold text-[#c9d1d9]">閉じる</button>
           <button id="evimp-apply-btn" onclick="V2.saveEventImportToSheet()" disabled class="px-5 py-2 rounded-lg bg-[#238636] hover:bg-[#2ea043] disabled:opacity-40 text-sm font-bold text-white">✅ 走行会シートへ反映（全端末同期）</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル8: スマホ連携 QRコード -->
+  <div id="qr-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-[65]">
+    <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-[#2d333b] pb-2.5">
+        <h2 class="text-base font-bold text-[#e6edf3]">📱 スマホ・タブレット連携（QRコード）</h2>
+        <button onclick="closeModal('qr-modal')" class="text-[#8b949e] hover:text-[#e6edf3] text-xl font-bold px-2">✕</button>
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="text-xs font-bold text-[#8b949e]">スマホで開く初期画面を選択</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" id="qr-role-center" onclick="V2.setQrRole('center')" class="px-2 py-2 rounded-lg text-xs font-bold bg-[#2f81f7] text-white">🖥️ センター</button>
+          <button type="button" id="qr-role-reception" onclick="V2.setQrRole('reception')" class="px-2 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">📝 受付</button>
+          <button type="button" id="qr-role-kart" onclick="V2.setQrRole('kart')" class="px-2 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">🏎️ カート小屋</button>
+        </div>
+      </div>
+
+      <div class="flex flex-col items-center gap-2 bg-[#15181d] border border-[#2d333b] rounded-xl p-4">
+        <div id="qr-code-box" class="bg-white p-3 rounded-xl shadow-inner flex items-center justify-center min-w-[208px] min-h-[208px]"></div>
+        <div id="qr-gas-badge" class="text-[11px] font-bold text-[#3fb950]"></div>
+      </div>
+
+      <div class="bg-[#15181d] border border-[#2d333b] rounded-lg p-3 text-xs text-[#c9d1d9] space-y-1 leading-relaxed">
+        <div class="font-bold text-[#e6edf3]">スマホでの登録手順（URL入力不要）</div>
+        <div>1. スマホのカメラでQRを読み取り、ブラウザで開く</div>
+        <div>2. <strong class="text-[#e6edf3]">iPhone (Safari)</strong>: 下の共有（□↑）→「ホーム画面に追加」</div>
+        <div>3. <strong class="text-[#e6edf3]">Android (Chrome)</strong>: 右上メニュー（︙）→「アプリをインストール」</div>
+        <div class="text-[11px] text-[#8b949e] pt-0.5">※安全のためスタッフパスコードはQRに含まれません（初回登録時のみ入力）。</div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2">
+        <button onclick="V2.copyQrUrl()" class="flex-1 px-4 py-2 rounded-lg bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-xs font-bold text-[#e6edf3]">📋 連携URLをコピー</button>
+        <button onclick="closeModal('qr-modal')" class="px-4 py-2 rounded-lg bg-[#2f81f7] hover:bg-[#388bfd] text-xs font-bold text-white">閉じる</button>
       </div>
     </div>
   </div>
@@ -930,6 +968,11 @@
       try { const r = localStorage.getItem(K.rules); if (r) announcementRules = JSON.parse(r); } catch (e) {}
       try { const c = localStorage.getItem(K.cats);  if (c) categoryConfig = JSON.parse(c); } catch (e) {}
       if (localStorage.getItem(K.offset) !== null) timeOffsetMs = Number(localStorage.getItem(K.offset)) || 0;
+      // URLパラメータ ?gas=... があれば自動でGAS連携URLを取り込み保存（PC・スマホQR導線用）
+      const urlGasParam = new URLSearchParams(window.location.search).get('gas');
+      if (urlGasParam && /^https:\/\/script\.google\.com\/macros\/s\//.test(urlGasParam.trim())) {
+        localStorage.setItem(K.gasUrl, urlGasParam.trim());
+      }
       if (localStorage.getItem(K.gasUrl)) document.getElementById('gas-url-input').value = localStorage.getItem(K.gasUrl);
       if (localStorage.getItem(K.eventName) !== null) currentEventName = localStorage.getItem(K.eventName);
       document.getElementById('event-name-input').value = currentEventName;
@@ -1699,6 +1742,6 @@
     }
     const escapeHtml = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   </script>
-  <script src="./app-views.js?v=2.8"></script>
+  <script src="./app-views.js?v=2.9"></script>
 </body>
 </html>
