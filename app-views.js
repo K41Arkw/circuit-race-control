@@ -275,8 +275,8 @@
     const mainTimer = document.getElementById('main-timer');
     if (side) side.classList.toggle('hidden', timerExpanded);
     if (timerCol) {
-      timerCol.classList.toggle('lg:col-span-7', !timerExpanded);
-      timerCol.classList.toggle('lg:col-span-12', timerExpanded);
+      timerCol.classList.toggle('md:col-span-7', !timerExpanded);
+      timerCol.classList.toggle('md:col-span-12', timerExpanded);
     }
     if (mainTimer) {
       mainTimer.classList.toggle('timer-size-split', !timerExpanded);
@@ -620,9 +620,9 @@
         <div class="bg-[#15181d] border border-[#2d333b] border-l-4 ${style.border} rounded-lg px-3 py-2 space-y-1.5 ${idx === 0 ? 'ring-1 ring-[#2f81f7]/60' : ''}">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
-              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${idx === 0 ? 'bg-[#2f81f7] text-white' : 'bg-[#232830] text-[#8b949e]'}">${tags[idx]}</span>
-              <span class="text-sm font-bold text-[#e6edf3]">${esc(s.group)}</span>
-              <span class="tabular-timer text-xs text-[#8b949e] font-bold">${esc(s.label)}</span>
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${idx === 0 ? 'bg-[#2f81f7] text-white' : 'bg-[#232830] text-[#8b949e]'}">${tags[idx]}</span>
+              <span class="tabular-timer text-base md:text-lg font-black text-[#f0f6fc] tracking-tight">${esc(s.label)}</span>
+              <span class="text-[11px] font-bold text-[#8b949e] shrink-0">${esc(s.group)}</span>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <span class="px-2 py-0.5 rounded text-[11px] font-bold ${style.badge}">${esc(s.session)}</span>
@@ -702,7 +702,7 @@
         <!-- 現在枠 登録エントリー一覧 -->
         <div class="bg-[#1b1f24] border border-[#2d333b] rounded-xl p-2.5 space-y-2">
           <div class="flex items-center justify-between gap-2 px-0.5">
-            <span class="text-xs font-bold text-[#e6edf3]">現在枠 車両・エントリー詳細${curSlot ? `（${esc(curSlot.group)}）` : ''}</span>
+            <span class="text-xs font-bold text-[#e6edf3]">現在枠 車両・エントリー詳細${curSlot ? `（${esc(curSlot.label)} / ${esc(curSlot.group)}）` : ''}</span>
             ${curSlot ? `<button onclick="V2.openAddEntryModal(${curSlot.no})" class="px-2 py-0.5 rounded-md bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-[11px] font-bold text-[#e6edf3]">＋ 追加</button>` : ''}
           </div>
           <div class="space-y-1.5">${curEntriesHtml}</div>
@@ -778,8 +778,8 @@
         <div class="bg-[#1b1f24] border border-[#2d333b] border-l-4 ${style.border} rounded-xl p-2.5 space-y-2 transition ${isCur ? 'ring-1 ring-[#2f81f7]/70' : ''}">
           <div class="flex flex-wrap items-center justify-between gap-1.5">
             <div class="flex items-center gap-2">
-              <span class="text-sm font-bold text-[#e6edf3]">${esc(s.group)}</span>
-              <span class="tabular-timer text-xs font-bold text-[#8b949e]">${esc(s.label)}</span>
+              <span class="tabular-timer text-base md:text-lg font-black text-[#f0f6fc] tracking-tight">${esc(s.label)}</span>
+              <span class="px-1.5 py-0.5 rounded bg-[#15181d] border border-[#2d333b] text-[11px] font-bold text-[#8b949e]">${esc(s.group)}</span>
               ${isCur ? '<span class="px-1.5 py-0.5 rounded bg-[#2f81f7] text-white text-[10px] font-bold">現在枠</span>' : ''}
             </div>
             <div class="flex items-center gap-1.5">
@@ -809,8 +809,8 @@
 
     const passKartsHtml = (v2State.passKarts || []).length
       ? v2State.passKarts.map(pk => {
-          const endOpts = `<option value="0" ${!pk.endSlotNo ? 'selected' : ''}>自動（${pk.passPlan === '午前' ? '午前⑦' : '午後⑨'}まで）</option>`
-            + DEFAULT_SLOT_DEFS.map(d => `<option value="${d.no}" ${pk.endSlotNo === d.no ? 'selected' : ''}>${d.group} (${d.label})</option>`).join('');
+          const endOpts = `<option value="0" ${!pk.endSlotNo ? 'selected' : ''}>自動（${pk.passPlan === '午前' ? '11:50' : '16:40'}まで）</option>`
+            + DEFAULT_SLOT_DEFS.map(d => `<option value="${d.no}" ${pk.endSlotNo === d.no ? 'selected' : ''}>${d.label}（${d.group}）</option>`).join('');
           return `
             <div class="bg-[#15181d] border border-[#2d333b] rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div class="flex flex-wrap items-center gap-2.5">
@@ -903,8 +903,8 @@
           </div>
           <div class="flex items-baseline justify-between gap-2">
             <div>
-              <div class="text-2xl md:text-3xl font-black text-[#e6edf3]">${esc(s.group)}</div>
-              <div class="tabular-timer text-sm font-bold text-[#8b949e]">${esc(s.label)}</div>
+              <div class="tabular-timer text-2xl md:text-3xl font-black text-[#f0f6fc] tracking-tight">${esc(s.label)}</div>
+              <div class="text-xs font-bold text-[#8b949e] mt-0.5">${esc(s.group)}</div>
             </div>
             <div class="text-right">
               <div class="text-[11px] font-bold text-[#8b949e]">${cd.label}</div>
@@ -992,7 +992,7 @@
     entryModalMode = 'add';
     editingEntryId = null;
     const slot = v2State.slots.find(s => s.no === Number(slotNo)) || v2State.slots[0];
-    document.getElementById('entry-modal-title').textContent = `新規受付（${slot.group} ${slot.label}）`;
+    document.getElementById('entry-modal-title').textContent = `新規受付（${slot.label} / ${slot.group}）`;
     document.getElementById('entry-slot-select').value = String(slot.no);
 
     const defaultCat = ['4輪', 'MOSKIN', 'なんでも', '持込カート', 'レンタルカート', '貸切'].includes(slot.session)
@@ -1020,7 +1020,7 @@
     entryModalMode = 'edit';
     editingEntryId = id;
     const slot = v2State.slots.find(s => s.no === e.slotNo) || v2State.slots[0];
-    document.getElementById('entry-modal-title').textContent = `受付内容を編集（${slot.group}）`;
+    document.getElementById('entry-modal-title').textContent = `受付内容を編集（${slot.label} / ${slot.group}）`;
     document.getElementById('entry-slot-select').value = String(e.slotNo);
     setEntryCategory(e.category);
 
@@ -1253,12 +1253,12 @@
 
     const slotSel = document.getElementById('entry-slot-select');
     if (slotSel) {
-      slotSel.innerHTML = DEFAULT_SLOT_DEFS.map(d => `<option value="${d.no}">${d.group} (${d.label})</option>`).join('');
+      slotSel.innerHTML = DEFAULT_SLOT_DEFS.map(d => `<option value="${d.no}">${d.label}（${d.group}）</option>`).join('');
     }
     const endSel = document.getElementById('entry-end-slot');
     if (endSel) {
-      endSel.innerHTML = '<option value="0">自動（午前→午前⑦ / 1日・午後→午後⑨）</option>'
-        + DEFAULT_SLOT_DEFS.map(d => `<option value="${d.no}">${d.group} (${d.label})</option>`).join('');
+      endSel.innerHTML = '<option value="0">自動（午前→11:50 / 1日・午後→16:40）</option>'
+        + DEFAULT_SLOT_DEFS.map(d => `<option value="${d.no}">${d.label}（${d.group}）</option>`).join('');
     }
 
     const params = new URLSearchParams(window.location.search);
