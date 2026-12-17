@@ -260,10 +260,97 @@ function manualRebuildSummary() {
 }
 
 /**
- * スプレッドシートを手動編集した際は高速キャッシュを即時無効化
+ * スプレッドシートを手動編集した際の同期 ＆ 高速キャッシュ更新
+ * - 「総合」シート J列（センターチェック） / K列（カート枠化）の手入力を「枠ステータス」へ即反映
+ * - アプリ側（5秒自動同期）へ即時反映されるようキャッシュも最新化
  */
 function onEdit(e) {
   try {
+    if (e && e.range) {
+      const sh = e.range.getSheet();
+      const name = sh.getName();
+      if (name === SH_SUMMARY) {
+        syncManualSummaryEditToStatus_(sh.getParent(), sh, e.range);
+        return;
+      }
+    }
     invalidateAllCaches_();
-  } catch (err) {}
+  } catch (err) {
+    console.warn('onEdit sync warning:', err);
+    try { invalidateAllCaches_(); } catch (e2) {}
+  }
+}
+
+function isCheckedText_(val) {
+  if (val === true) return true;
+  const s = String(val === null || val === undefined ? '' : val).trim();
+  return s === '👍' || s === '確認済み' || s === '確認済' || s === 'TRUE' || s === 'true'
+    || s === '○' || s === '〇' || s === '済' || s === '✓' || s === '✔' || s === 'レ'
+    || s.toUpperCase() === 'OK';
+}
+
+function summaryRowToSlotNo_(row) {
+  if (row >= 3 && row <= 9) return row - 2;    // 午前①〜⑦ (1..7)
+  if (row >= 12 && row <= 20) return row - 4;  // 午後①〜⑨ (8..16)
+  return 0;
+}
+
+function syncManualSummaryEditToStatus_(ss, summarySh, range) {
+  const r1 = range.getRow();
+  const r2 = range.getLastRow();
+  const c1 = range.getColumn();
+  const c2 = range.getLastColumn();
+
+  const hitsCheck = (c1 <= 10 && c2 >= 10);
+  const hitsForce = (c1 <= 11 && c2 >= 11);
+  if (!hitsCheck && !hitsForce) {
+    invalidateAllCaches_();
+    return;
+  }
+
+  let stSh = ss.getSheetByName(SH_STATUS);
+  if (!stSh || stSh.getLastRow() < SLOT_DEFS.length + 1) {
+    invalidateAllCaches_();
+    return;
+  }
+
+  const nowHHMM = formatNow_(ss, 'HH:mm');
+  let changedForceKart = false;
+  let updatedAny = false;
+
+  for (let row = r1; row <= r2; row++) {
+    const slotNo = summaryRowToSlotNo_(row);
+    if (!slotNo) continue;
+    const stRow = slotNo + 1;
+
+    if (hitsCheck) {
+      const rawVal = summarySh.getRange(row, 10).getValue();
+      const checked = isCheckedText_(rawVal);
+      const curForce = stSh.getRange(stRow, 5).getValue();
+      stSh.getRange(stRow, 4, 1, 3).setValues([[checked, curForce, checked ? nowHHMM : '']]);
+      const normalized = checked ? '👍' : '未確認';
+      if (String(rawVal || '').trim() !== normalized) {
+        summarySh.getRange(row, 10).setValue(normalized);
+      }
+      updatedAny = true;
+    }
+    if (hitsForce) {
+      const rawForce = summarySh.getRange(row, 11).getValue();
+      const forceBool = rawForce === true || String(rawForce).toUpperCase() === 'TRUE';
+      stSh.getRange(stRow, 5).setValue(forceBool);
+      changedForceKart = true;
+      updatedAny = true;
+    }
+  }
+
+  if (updatedAny) {
+    invalidateAllCaches_();
+    const nextState = computeNormalState_(ss);
+    if (changedForceKart) {
+      syncSummarySheet_(ss, nextState);
+    }
+    writeNormalCache_(nextState);
+  } else {
+    invalidateAllCaches_();
+  }
 }

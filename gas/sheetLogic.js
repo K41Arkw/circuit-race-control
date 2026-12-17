@@ -43,7 +43,9 @@ function writeNormalCache_(state) {
     } else {
       cache.removeAll([CACHE_KEY_NORMAL, CACHE_KEY_REV]);
     }
-  } catch (e) {}
+  } catch (e) {
+    invalidateAllCaches_();
+  }
 }
 
 function readNormalCache_() {

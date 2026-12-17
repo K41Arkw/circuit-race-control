@@ -56,6 +56,7 @@
   let inFlightMutations = 0;
   let lastRev = '';
   let lastCountdownSec = -1;
+  let lastMonitorStartNo = -1;
 
   function esc(s) {
     return typeof escapeHtml === 'function'
@@ -347,9 +348,11 @@
 
     if (!isCenter) {
       const body = document.getElementById('app-body');
-      if (body) body.className = 'bg-[#121417] text-[#e6edf3] w-screen flex flex-col justify-between transition-colors duration-300';
+      const cls = 'bg-[#121417] text-[#e6edf3] w-screen flex flex-col justify-between';
+      if (body && body.className !== cls) body.className = cls;
     } else {
       applyTimerExpandUI();
+      if (typeof tick === 'function') tick(true);
     }
     renderActiveView();
   }
@@ -723,6 +726,7 @@
 
     const now = getMonitorNow();
     const startNo = getCurrentStartSlotNo(now);
+    lastMonitorStartNo = startNo;
     const threeSlots = [0, 1, 2].map(offset => v2State.slots.find(s => s.no === startNo + offset) || null);
     const curSlot = threeSlots[0];
 
@@ -1005,6 +1009,7 @@
 
     const now = getMonitorNow();
     const startNo = getCurrentStartSlotNo(now);
+    lastMonitorStartNo = startNo;
     const threeSlots = [0, 1, 2].map(offset => v2State.slots.find(s => s.no === startNo + offset) || null);
 
     const cardsHtml = threeSlots.map((s, idx) => {
@@ -1091,18 +1096,25 @@
   // ===== 毎秒カウントダウン更新 =====
   function onTick(now) {
     if (activeView !== 'center' && activeView !== 'kart') return;
+    if (activeView === 'center' && typeof operationMode !== 'undefined' && operationMode === 'event') return;
     const sec = Math.floor(now.getTime() / 1000);
     if (sec === lastCountdownSec) return;
     lastCountdownSec = sec;
 
     const mNow = getMonitorNow();
     const startNo = getCurrentStartSlotNo(mNow);
+    if (lastMonitorStartNo !== -1 && startNo !== lastMonitorStartNo) {
+      lastMonitorStartNo = startNo;
+      renderActiveView();
+      return;
+    }
     const prefix = activeView === 'center' ? 'center-cd-' : 'kart-cd-';
     [0, 1, 2].forEach(idx => {
       const s = v2State.slots.find(x => x.no === startNo + idx);
       const el = document.getElementById(prefix + idx);
       if (s && el) {
-        el.textContent = calcCountdownInfo(s, mNow).text;
+        const nextTxt = calcCountdownInfo(s, mNow).text;
+        if (el.textContent !== nextTxt) el.textContent = nextTxt;
       }
     });
   }

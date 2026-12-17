@@ -57,7 +57,7 @@
     .rk-finish-pulse { animation: rkFinishPulse 1.0s infinite ease-in-out; }
   </style>
 </head>
-<body id="app-body" class="bg-[#121417] text-[#e6edf3] w-screen flex flex-col justify-between transition-colors duration-500">
+<body id="app-body" class="bg-[#121417] text-[#e6edf3] w-screen flex flex-col justify-between">
 
   <!-- 1. 初回・音声ロック解除バー -->
   <div id="unlock-banner" onclick="unlockSystem()" class="bg-[#1b1f24] hover:bg-[#232830] border-b border-[#2d333b] text-[#e6edf3] px-3 py-1.5 text-center font-bold text-xs md:text-sm cursor-pointer flex items-center justify-center gap-2 z-50 shrink-0">
@@ -66,7 +66,7 @@
   </div>
 
   <!-- 2. 上部ヘッダーバー（王道ダークテーマ） -->
-  <header class="safe-top bg-[#16191e]/95 backdrop-blur-md border-b border-[#2d333b] px-3 pb-1.5 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+  <header class="safe-top bg-[#16191e] border-b border-[#2d333b] px-3 pb-1.5 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
     <div class="flex flex-wrap items-center gap-1.5">
       <!-- 役割ビュー切替（一般営業時のみ表示：センター統合 / 受付 / カート小屋） -->
       <div id="view-switcher-group" class="flex items-center bg-[#121417] border border-[#2d333b] rounded-lg p-0.5 gap-0.5">
@@ -146,7 +146,7 @@
     <!-- 中段：カウントダウン見出し ＆ 超特大タイマー -->
     <div class="flex-1 flex flex-col items-center justify-center min-h-[160px] overflow-hidden">
       <div id="countdown-heading" class="px-4 py-1 rounded-full bg-[#1b1f24] border border-[#2d333b] text-sm md:text-xl font-bold tracking-wide text-[#c9d1d9] mb-1.5 text-center">スケジュールを設定してください</div>
-      <div id="main-timer" class="tabular-timer timer-size-normal timer-size-split font-extrabold tracking-tighter text-[#f0f6fc] transition-all duration-200">--:--</div>
+      <div id="main-timer" class="tabular-timer timer-size-normal timer-size-split font-extrabold tracking-tighter text-[#f0f6fc]">--:--</div>
     </div>
 
     <!-- レンタルカート専用：前半・後半 個別7分タイマーパネル -->
@@ -211,7 +211,7 @@
 
     <!-- 進捗バー -->
     <div class="relative w-full bg-[#1b1f24] h-2.5 md:h-3 rounded-full overflow-hidden border border-[#2d333b] shrink-0">
-      <div id="progress-bar" class="bg-[#2f81f7] h-full w-0 transition-all duration-300"></div>
+      <div id="progress-bar" class="bg-[#2f81f7] h-full w-0"></div>
       <div id="progress-ticks" class="absolute inset-0 pointer-events-none"></div>
     </div>
     </div><!-- /左カラム：管制タイマー -->
@@ -221,7 +221,7 @@
   </main>
 
   <!-- 4. 下部コントロールフッター（王道ダークテーマ） -->
-  <footer id="timer-footer" class="safe-footer bg-[#16191e]/95 backdrop-blur-md border-t border-[#2d333b] px-3 pt-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+  <footer id="timer-footer" class="safe-footer bg-[#16191e] border-t border-[#2d333b] px-3 pt-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
     <div class="flex items-center gap-2 min-w-0 max-w-full md:max-w-[36%]">
       <span class="px-2 py-0.5 rounded bg-[#232830] border border-[#30363d] text-[11px] font-bold text-[#8b949e] shrink-0">NEXT</span>
       <span id="next-slot-info" class="text-xs md:text-sm font-bold text-[#c9d1d9] truncate">次の走行枠はありません</span>
@@ -250,7 +250,7 @@
   <div id="v2-toast" class="hidden"></div>
 
   <!-- モーダル4: 受付入力・編集モーダル -->
-  <div id="entry-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-3 z-50">
+  <div id="entry-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-3 z-50">
     <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-xl w-full max-h-[92dvh] flex flex-col shadow-2xl">
       <div class="flex items-center justify-between border-b border-[#2d333b] px-5 py-3">
         <h2 id="entry-modal-title" class="text-base md:text-lg font-bold text-[#e6edf3]">新規受付</h2>
@@ -374,7 +374,7 @@
   </div>
 
   <!-- モーダル5: スタッフパスコード認証 -->
-  <div id="pin-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-[70]">
+  <div id="pin-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-4 z-[70]">
     <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-sm w-full p-5 shadow-2xl space-y-4">
       <div class="flex items-center justify-between border-b border-[#2d333b] pb-2">
         <h2 class="text-base font-bold text-[#e6edf3]">🔑 スタッフパスコード</h2>
@@ -391,7 +391,7 @@
   </div>
 
   <!-- モーダル6: 走行会プリセット読込 -->
-  <div id="preset-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+  <div id="preset-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-4 z-50">
     <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-lg w-full max-h-[85dvh] flex flex-col shadow-2xl">
       <div class="flex items-center justify-between border-b border-[#2d333b] px-5 py-3">
         <h2 class="text-base font-bold text-[#e6edf3]">🏁 走行会プリセット読込</h2>
@@ -405,7 +405,7 @@
   </div>
 
   <!-- モーダル7: 走行会スクショ／PDF自動読込 ＆ プレビュー編集 -->
-  <div id="event-import-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-3 z-[60]">
+  <div id="event-import-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-3 z-[60]">
     <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-4xl w-full max-h-[92dvh] flex flex-col shadow-2xl">
       <div class="flex items-center justify-between border-b border-[#2d333b] px-5 py-3">
         <h2 class="text-base md:text-lg font-bold text-[#e6edf3]">📷 走行会スケジュール スクショ／PDF自動読込</h2>
@@ -508,7 +508,7 @@
   </div>
 
   <!-- モーダル8: スマホ連携 QRコード -->
-  <div id="qr-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-[65]">
+  <div id="qr-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-4 z-[65]">
     <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-md w-full p-5 shadow-2xl space-y-4">
       <div class="flex items-center justify-between border-b border-[#2d333b] pb-2.5">
         <h2 class="text-base font-bold text-[#e6edf3]">📱 スマホ・タブレット連携（QRコード）</h2>
@@ -545,7 +545,7 @@
   </div>
 
   <!-- モーダル1: 時刻合わせ -->
-  <div id="clock-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+  <div id="clock-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-4 z-50">
     <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-lg w-full p-5 shadow-2xl space-y-4">
       <div class="flex items-center justify-between border-b border-[#2d333b] pb-3">
         <h2 class="text-base font-bold text-[#e6edf3]">⏱️ マスター時計 同期・オフセット調整</h2>
@@ -570,7 +570,7 @@
   </div>
 
   <!-- モーダル2: 音声・セリフ・VOICEVOX設定 -->
-  <div id="voice-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+  <div id="voice-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-4 z-50">
     <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-4xl w-full max-h-[90dvh] flex flex-col shadow-2xl">
       <div class="flex items-center justify-between border-b border-[#2d333b] px-5 py-3">
         <h2 class="text-base font-bold text-[#e6edf3]">🎙️ 音声アナウンス仕様・枠種別呼称・VOICEVOX設定</h2>
@@ -603,7 +603,7 @@
   </div>
 
   <!-- モーダル3: 枠設定 / 入出力 / スプレッドシート連携 -->
-  <div id="schedule-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+  <div id="schedule-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-4 z-50">
     <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-5xl w-full max-h-[90dvh] flex flex-col shadow-2xl">
       <div class="flex flex-wrap items-center justify-between border-b border-[#2d333b] px-5 py-3 gap-2">
         <h2 class="text-base font-bold text-[#e6edf3]">📋 スケジュール管理 ＆ スプレッドシート連携</h2>
@@ -923,7 +923,7 @@
       saveSlotsToStorage();
       renderSlotList();
       updateShiftResetButtonUI();
-      tick();
+      tick(true);
     }
 
     function normalizeIncomingSlotItem(inc) {
@@ -1007,8 +1007,8 @@
         startAutoSync(true);
       }
 
-      setInterval(tick, 100);
-      tick();
+      setInterval(() => tick(false), 250);
+      tick(true);
     });
 
     function setEventName(name) {
@@ -1024,7 +1024,7 @@
       operationMode = newMode;
       localStorage.setItem(K.opMode, operationMode);
       updateModeButtonsUI();
-      tick();
+      tick(true);
       if (changed && document.getElementById('gas-url-input').value.trim()) syncFromGasNow(true, true);
     }
     function updateModeButtonsUI() {
@@ -1095,14 +1095,33 @@
       }
       return slot.mergedFrom[slot.mergedFrom.length - 1];
     }
-    function updateRkTimersUI(slot = null, now = getCorrectedNow()) {
-      if (slot) {
+    // ===== 軽量DOM差分更新ヘルパー（Tailwind CDNの再解析・再描画負荷を防止） =====
+    const setTxt = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
+    const setCls = (el, v) => { if (el && el.className !== v) el.className = v; };
+    const setHtml = (el, v) => { if (el && el.innerHTML !== v) el.innerHTML = v; };
+    const setW = (el, v) => { if (el && el.style.width !== v) el.style.width = v; };
+    const setHidden = (el, hide) => {
+      if (!el) return;
+      const isHidden = el.classList.contains('hidden');
+      if (hide && !isHidden) el.classList.add('hidden');
+      else if (!hide && isHidden) el.classList.remove('hidden');
+    };
+    let lastTickSec = -1;
+    let lastEventFingerprint = '';
+
+    function updateRkTimersUI(slot = null, now = getCorrectedNow(), skipDom = false) {
+      const nowMs = Date.now();
+      const anyActive = rkTimers.first.running || rkTimers.second.running;
+      const shouldPaint = !skipDom && rkPanelVisible && operationMode === 'normal';
+
+      if (shouldPaint && slot) {
         const sub = getActiveSubSlot(slot, now);
         const c1 = document.getElementById('rk-count-first'), c2 = document.getElementById('rk-count-second');
-        c1.textContent = `${sub.rk1 || 0}名`; c1.classList.toggle('hidden', !(sub.rk1 > 0));
-        c2.textContent = `${sub.rk2 || 0}名`; c2.classList.toggle('hidden', !(sub.rk2 > 0));
+        setTxt(c1, `${sub.rk1 || 0}名`); setHidden(c1, !(sub.rk1 > 0));
+        setTxt(c2, `${sub.rk2 || 0}名`); setHidden(c2, !(sub.rk2 > 0));
       }
-      const nowMs = Date.now();
+      if (!anyActive && !shouldPaint) return;
+
       ['first', 'second'].forEach(h => {
         const t = rkTimers[h];
         if (t.running) {
@@ -1116,22 +1135,23 @@
             if (rkVoiceEnabled) triggerAnnouncement(`rk_${h}_end`, `レンタルカート${t.label}、走行終了です`);
           }
         }
-        document.getElementById(`rk-display-${h}`).textContent = formatMMSS(t.remainingMs);
+        if (!shouldPaint) return;
+        setTxt(document.getElementById(`rk-display-${h}`), formatMMSS(t.remainingMs));
         const card = document.getElementById(`rk-card-${h}`), st = document.getElementById(`rk-status-${h}`), btn = document.getElementById(`rk-btn-${h}`);
         if (t.remainingMs <= 0) {
-          card.className = 'rk-finish-pulse border rounded-xl px-2.5 py-2 flex items-center justify-between gap-2';
-          st.textContent = '終了'; st.className = 'text-[10px] font-bold text-[#f85149]';
-          btn.textContent = '▶ 再スタート'; btn.className = 'bg-[#da3633] hover:bg-[#f85149] active:scale-95 px-3 py-2 rounded-lg font-bold text-xs md:text-sm text-white min-w-[92px]';
+          setCls(card, 'rk-finish-pulse border rounded-xl px-2.5 py-2 flex items-center justify-between gap-2');
+          setTxt(st, '終了'); setCls(st, 'text-[10px] font-bold text-[#f85149]');
+          setTxt(btn, '▶ 再スタート'); setCls(btn, 'bg-[#da3633] hover:bg-[#f85149] active:scale-95 px-3 py-2 rounded-lg font-bold text-xs md:text-sm text-white min-w-[92px]');
         } else if (t.running) {
-          card.className = t.remainingMs <= 60000 ? 'bg-[#1c1811] border border-[#d29922]/60 rounded-xl px-2.5 py-2 flex items-center justify-between gap-2' : 'bg-[#131d17] border border-[#2ea043]/50 rounded-xl px-2.5 py-2 flex items-center justify-between gap-2';
-          st.textContent = t.remainingMs <= 60000 ? 'まもなく終了' : '計測中';
-          st.className = t.remainingMs <= 60000 ? 'text-[10px] font-bold text-[#e3b341]' : 'text-[10px] font-bold text-[#3fb950]';
-          btn.textContent = '⏸ 一時停止'; btn.className = 'bg-[#d29922] hover:bg-[#e3b341] text-[#121417] active:scale-95 px-3 py-2 rounded-lg font-bold text-xs md:text-sm min-w-[92px]';
+          setCls(card, t.remainingMs <= 60000 ? 'bg-[#1c1811] border border-[#d29922]/60 rounded-xl px-2.5 py-2 flex items-center justify-between gap-2' : 'bg-[#131d17] border border-[#2ea043]/50 rounded-xl px-2.5 py-2 flex items-center justify-between gap-2');
+          setTxt(st, t.remainingMs <= 60000 ? 'まもなく終了' : '計測中');
+          setCls(st, t.remainingMs <= 60000 ? 'text-[10px] font-bold text-[#e3b341]' : 'text-[10px] font-bold text-[#3fb950]');
+          setTxt(btn, '⏸ 一時停止'); setCls(btn, 'bg-[#d29922] hover:bg-[#e3b341] text-[#121417] active:scale-95 px-3 py-2 rounded-lg font-bold text-xs md:text-sm min-w-[92px]');
         } else {
-          card.className = 'bg-[#15181d] border border-[#2d333b] rounded-xl px-2.5 py-2 flex items-center justify-between gap-2';
-          st.textContent = t.remainingMs < RK_DEFAULT_MS ? '一時停止中' : '待機中'; st.className = 'text-[10px] font-bold text-[#8b949e]';
-          btn.textContent = t.remainingMs < RK_DEFAULT_MS ? '▶ 再開' : '▶ スタート';
-          btn.className = 'bg-[#238636] hover:bg-[#2ea043] active:scale-95 px-3 py-2 rounded-lg font-bold text-xs md:text-sm text-white min-w-[92px]';
+          setCls(card, 'bg-[#15181d] border border-[#2d333b] rounded-xl px-2.5 py-2 flex items-center justify-between gap-2');
+          setTxt(st, t.remainingMs < RK_DEFAULT_MS ? '一時停止中' : '待機中'); setCls(st, 'text-[10px] font-bold text-[#8b949e]');
+          setTxt(btn, t.remainingMs < RK_DEFAULT_MS ? '▶ 再開' : '▶ スタート');
+          setCls(btn, 'bg-[#238636] hover:bg-[#2ea043] active:scale-95 px-3 py-2 rounded-lg font-bold text-xs md:text-sm text-white min-w-[92px]');
         }
       });
     }
@@ -1213,17 +1233,32 @@
       if (el.innerHTML !== html) el.innerHTML = html;
     }
 
-    function tick() {
+    function tick(force = false) {
       const now = getCorrectedNow();
-      document.getElementById('clock-display').textContent = formatHMS(now);
-      const mc = document.getElementById('modal-clock-display');
-      if (mc) mc.textContent = `${formatHMS(now)}.${Math.floor(now.getMilliseconds() / 100)}`;
+      const clockModal = document.getElementById('clock-modal');
+      const clockModalOpen = clockModal && !clockModal.classList.contains('hidden');
+      if (clockModalOpen) {
+        setTxt(document.getElementById('modal-clock-display'), `${formatHMS(now)}.${Math.floor(now.getMilliseconds() / 100)}`);
+        const sec = (timeOffsetMs / 1000).toFixed(1), sign = timeOffsetMs >= 0 ? '+' : '';
+        setTxt(document.getElementById('modal-offset-display'), `オフセット: ${sign}${sec} 秒`);
+      }
+
+      const curSec = Math.floor(now.getTime() / 1000);
+      if (!force && curSec === lastTickSec) return;
+      lastTickSec = curSec;
+
+      setTxt(document.getElementById('clock-display'), formatHMS(now));
       const sec = (timeOffsetMs / 1000).toFixed(1), sign = timeOffsetMs >= 0 ? '+' : '';
-      document.getElementById('offset-badge').textContent = `${sign}${sec}s`;
-      const mo = document.getElementById('modal-offset-display');
-      if (mo) mo.textContent = `オフセット: ${sign}${sec} 秒`;
+      setTxt(document.getElementById('offset-badge'), `${sign}${sec}s`);
+
       checkAndTriggerAnnouncements(now);
-      updateRkTimersUI(updateMainDisplay(now), now);
+
+      const isCenter = !(window.V2 && typeof window.V2.isCenterView === 'function' && !window.V2.isCenterView());
+      if (isCenter) {
+        updateRkTimersUI(updateMainDisplay(now), now, false);
+      } else {
+        updateRkTimersUI(null, now, true);
+      }
       if (window.V2 && typeof window.V2.onTick === 'function') window.V2.onTick(now);
     }
 
@@ -1237,27 +1272,27 @@
 
       const setBodyTone = (bgCls) => {
         if (window.V2 && typeof window.V2.isCenterView === 'function' && !window.V2.isCenterView()) return;
-        body.className = `${bgCls} text-[#e6edf3] w-screen flex flex-col justify-between transition-colors duration-500`;
+        setCls(body, `${bgCls} text-[#e6edf3] w-screen flex flex-col justify-between`);
       };
 
       if (!slots.length) {
         setBodyTone('bg-[#121417]');
-        phase.textContent = '枠未登録'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#232830] text-[#8b949e] border border-[#30363d]';
-        grp.textContent = '走行枠なし'; rng.textContent = '--:-- 〜 --:--'; sBadge.textContent = '未設定';
-        head.textContent = operationMode === 'event' ? '「走行会」シートに入力して「🔄 同期」を押してください' : '「枠/連携」から同期してください';
-        timer.textContent = '--:--'; prog.style.width = '0%'; nextEl.textContent = '登録された走行枠はありません';
-        met.classList.add('hidden'); mNote.classList.add('hidden'); sNote.classList.add('hidden'); renderProgressTicks(null); return null;
+        setTxt(phase, '枠未登録'); setCls(phase, 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#232830] text-[#8b949e] border border-[#30363d]');
+        setTxt(grp, '走行枠なし'); setTxt(rng, '--:-- 〜 --:--'); setTxt(sBadge, '未設定');
+        setTxt(head, operationMode === 'event' ? '「走行会」シートに入力して「🔄 同期」を押してください' : '「枠/連携」から同期してください');
+        setTxt(timer, '--:--'); setW(prog, '0%'); setTxt(nextEl, '登録された走行枠はありません');
+        setHidden(met, true); setHidden(mNote, true); setHidden(sNote, true); renderProgressTicks(null); return null;
       }
 
       const activeIdx = slots.findIndex(s => now.getTime() < timeStrToDate(s.end, now).getTime());
       if (activeIdx === -1) {
         const last = slots[slots.length - 1];
         setBodyTone('bg-[#121417]');
-        phase.textContent = '全枠終了'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#232830] text-[#8b949e] border border-[#30363d]';
-        grp.textContent = last.group || '全枠終了'; rng.textContent = `${last.start} 〜 ${last.end}`; sBadge.textContent = last.session || '完了';
-        head.textContent = `本日のスケジュール（全${slots.length}枠）は終了しました`;
-        timer.textContent = '00:00'; prog.style.width = '100%'; mNote.classList.add('hidden'); sNote.classList.add('hidden');
-        nextEl.textContent = `最終枠: ${last.group} 【${last.session}】 (${last.start}〜${last.end})`;
+        setTxt(phase, '全枠終了'); setCls(phase, 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#232830] text-[#8b949e] border border-[#30363d]');
+        setTxt(grp, last.group || '全枠終了'); setTxt(rng, `${last.start} 〜 ${last.end}`); setTxt(sBadge, last.session || '完了');
+        setTxt(head, `本日のスケジュール（全${slots.length}枠）は終了しました`);
+        setTxt(timer, '00:00'); setW(prog, '100%'); setHidden(mNote, true); setHidden(sNote, true);
+        setTxt(nextEl, `最終枠: ${last.group} 【${last.session}】 (${last.start}〜${last.end})`);
         renderMetrics(last, met, now); renderProgressTicks(null); return last;
       }
 
@@ -1276,67 +1311,68 @@
         if (hasRK) { rkPanelVisible = true; updateRkPanelVisibilityUI(); }
       }
 
-      grp.textContent = cur.group || '---'; rng.textContent = `${cur.start} 〜 ${cur.end}`;
+      setTxt(grp, cur.group || '---'); setTxt(rng, `${cur.start} 〜 ${cur.end}`);
       if (isMerged) {
         const durMin = Math.max(1, timeStrToMin(cur.end) - timeStrToMin(cur.start));
-        mNote.textContent = `🔗 連続カート（${cur.mergedFrom.length}枠・${durMin}分 / 現在: ${activeSub.group}）`;
-        mNote.classList.remove('hidden');
+        setTxt(mNote, `🔗 連続カート（${cur.mergedFrom.length}枠・${durMin}分 / 現在: ${activeSub.group}）`);
+        setHidden(mNote, false);
       } else {
-        mNote.classList.add('hidden');
+        setHidden(mNote, true);
       }
 
       if (cur.manualShift && cur.origStart) {
         const dMin = timeStrToMin(cur.start) - timeStrToMin(cur.origStart);
-        sNote.textContent = `⏱️ ${dMin >= 0 ? '+' : ''}${dMin}分ずらし中`;
-        sNote.classList.remove('hidden');
+        setTxt(sNote, `⏱️ ${dMin >= 0 ? '+' : ''}${dMin}分ずらし中`);
+        setHidden(sNote, false);
       } else {
-        sNote.classList.add('hidden');
+        setHidden(sNote, true);
       }
 
       const hasKartRK = (String(cur.session || '').includes('持込') || cur.session === 'カート') && ((cur.rk1 || 0) > 0 || (cur.rk2 || 0) > 0);
-      if (isMerged) sBadge.textContent = `${cur.session}（${cur.mergedFrom.length}枠連続${hasKartRK ? '/+RK' : ''}）`;
-      else if (hasKartRK) sBadge.textContent = `${cur.session} (+RK)`;
-      else sBadge.textContent = /^\d+$/.test(String(cur.session || '')) ? `${cur.session}本目` : (cur.session || '---');
+      if (isMerged) setTxt(sBadge, `${cur.session}（${cur.mergedFrom.length}枠連続${hasKartRK ? '/+RK' : ''}）`);
+      else if (hasKartRK) setTxt(sBadge, `${cur.session} (+RK)`);
+      else setTxt(sBadge, /^\d+$/.test(String(cur.session || '')) ? `${cur.session}本目` : (cur.session || '---'));
 
       renderMetrics(cur, met, now);
       renderProgressTicks(cur);
-      nextEl.textContent = nxt ? `${nxt.start}〜${nxt.end} 【${nxt.session}${nxt.mergedFrom && nxt.mergedFrom.length > 1 ? `(${nxt.mergedFrom.length}枠連続)` : ''}】 ${nxt.group}${nxt.count > 0 ? ` (${nxt.count}台)` : ''}` : 'この枠で本日のスケジュールは終了です';
+      setTxt(nextEl, nxt ? `${nxt.start}〜${nxt.end} 【${nxt.session}${nxt.mergedFrom && nxt.mergedFrom.length > 1 ? `(${nxt.mergedFrom.length}枠連続)` : ''}】 ${nxt.group}${nxt.count > 0 ? ` (${nxt.count}台)` : ''}` : 'この枠で本日のスケジュールは終了です');
 
       if (now < st) {
-        const diff = st - now; timer.textContent = formatMMSS(diff); prog.style.width = '0%';
+        const diff = st - now; setTxt(timer, formatMMSS(diff)); setW(prog, '0%');
         if (cur.session === '受付なし') {
           setBodyTone('bg-[#121417]');
-          phase.textContent = '受付なし'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#232830] text-[#8b949e] border border-[#30363d]';
-          head.textContent = `${cur.group}（受付なし）開始時刻まであと`;
+          setTxt(phase, '受付なし'); setCls(phase, 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#232830] text-[#8b949e] border border-[#30363d]');
+          setTxt(head, `${cur.group}（受付なし）開始時刻まであと`);
         } else if (diff <= 60000) {
           setBodyTone('bg-[#1d1912]');
-          phase.textContent = 'まもなく開始 (1分前)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#d29922]/15 text-[#e3b341] border border-[#d29922]/40';
-          head.textContent = `${pref}走行開始まであと`;
+          setTxt(phase, 'まもなく開始 (1分前)'); setCls(phase, 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#d29922]/15 text-[#e3b341] border border-[#d29922]/40');
+          setTxt(head, `${pref}走行開始まであと`);
         } else {
           setBodyTone('bg-[#12161c]');
-          phase.textContent = '待機中 (開始前)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#232830] text-[#c9d1d9] border border-[#30363d]';
-          head.textContent = `${pref}走行開始まであと`;
+          setTxt(phase, '待機中 (開始前)'); setCls(phase, 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#232830] text-[#c9d1d9] border border-[#30363d]');
+          setTxt(head, `${pref}走行開始まであと`);
         }
       } else {
-        const diff = en - now; timer.textContent = formatMMSS(diff);
-        prog.style.width = `${Math.min(100, Math.max(0, ((now - st) / Math.max(1, en - st)) * 100))}%`;
+        const diff = en - now; setTxt(timer, formatMMSS(diff));
+        const pct = Math.min(100, Math.max(0, ((now - st) / Math.max(1, en - st)) * 100));
+        setW(prog, `${pct.toFixed(1)}%`);
         if (cur.session === '受付なし') {
           setBodyTone('bg-[#121417]');
-          phase.textContent = '受付なし'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#232830] text-[#8b949e] border border-[#30363d]';
-          head.textContent = `${cur.group}（受付なし）終了時刻まであと`;
+          setTxt(phase, '受付なし'); setCls(phase, 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#232830] text-[#8b949e] border border-[#30363d]');
+          setTxt(head, `${cur.group}（受付なし）終了時刻まであと`);
         } else if (diff <= 60000) {
           setBodyTone('bg-ending-pulse');
-          phase.textContent = 'まもなく終了 (1分前)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#da3633]/20 text-[#f85149] border border-[#da3633]/45';
-          head.textContent = `${pref}走行終了まであと`;
+          setTxt(phase, 'まもなく終了 (1分前)'); setCls(phase, 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#da3633]/20 text-[#f85149] border border-[#da3633]/45');
+          setTxt(head, `${pref}走行終了まであと`);
         } else if (diff <= 300000) {
           setBodyTone('bg-[#1c1811]');
-          phase.textContent = '走行中 (残り5分以内)'; phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#d29922]/15 text-[#e3b341] border border-[#d29922]/40';
-          head.textContent = `${pref}走行終了まであと`;
+          setTxt(phase, '走行中 (残り5分以内)'); setCls(phase, 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#d29922]/15 text-[#e3b341] border border-[#d29922]/40');
+          setTxt(head, `${pref}走行終了まであと`);
         } else {
           setBodyTone('bg-[#111915]');
-          phase.textContent = isMerged ? '走行中 (連続カート)' : '走行中';
-          phase.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#238636]/20 text-[#3fb950] border border-[#2ea043]/40';
-          head.textContent = `${pref}走行終了まであと`;
+          setTxt(phase, isMerged ? '走行中 (連続カート)' : '走行中');
+          setCls(phase, 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#238636]/20 text-[#3fb950] border border-[#2ea043]/40');
+          setTxt(head, `${pref}走行終了まであと`);
         }
       }
       return cur;
@@ -1345,12 +1381,16 @@
     function renderMetrics(slot, el, now) {
       const target = getActiveSubSlot(slot, now);
       if (target && (target.count !== undefined || target.rk1 !== undefined)) {
-        el.classList.remove('hidden'); el.classList.add('flex');
-        el.innerHTML = `<span>台数:<strong class="text-amber-300">${target.count || 0}</strong></span>`
+        setHidden(el, false);
+        if (!el.classList.contains('flex')) el.classList.add('flex');
+        const html = `<span>台数:<strong class="text-amber-300">${target.count || 0}</strong></span>`
           + (target.transponder ? `<span>/ 計測:<strong class="text-sky-300">${target.transponder}</strong></span>` : '')
           + (target.newEntry ? `<span>/ 新規:<strong class="text-rose-300">${target.newEntry}</strong></span>` : '')
           + ((target.rk1 || target.rk2) ? `<span>/ RK前半:<strong class="text-sky-300">${target.rk1 || 0}</strong> 後半:<strong class="text-amber-300">${target.rk2 || 0}</strong></span>` : '');
-      } else el.classList.add('hidden');
+        setHtml(el, html);
+      } else {
+        setHidden(el, true);
+      }
     }
 
     // ===== 音声・チャイム =====
@@ -1439,7 +1479,7 @@
       slots[i].end = addMin(slots[i].end, d);
       slots[i].manualShift = (slots[i].start !== slots[i].origStart || slots[i].end !== slots[i].origEnd);
       if (slots[i].mergedFrom) slots[i].mergedFrom.forEach(sub => { sub.start = addMin(sub.start, d); sub.end = addMin(sub.end, d); });
-      recalcNotifiedFlags(); saveSlotsToStorage(); renderSlotList(); updateShiftResetButtonUI(); tick();
+      recalcNotifiedFlags(); saveSlotsToStorage(); renderSlotList(); updateShiftResetButtonUI(); tick(true);
     }
     function shiftAllSlots(d) {
       if (!slots.length) return;
@@ -1450,7 +1490,7 @@
         s.manualShift = (s.start !== s.origStart || s.end !== s.origEnd);
         if (s.mergedFrom) s.mergedFrom.forEach(sub => { sub.start = addMin(sub.start, d); sub.end = addMin(sub.end, d); });
       });
-      recalcNotifiedFlags(); saveSlotsToStorage(); renderSlotList(); updateShiftResetButtonUI(); tick();
+      recalcNotifiedFlags(); saveSlotsToStorage(); renderSlotList(); updateShiftResetButtonUI(); tick(true);
     }
     function resetSlotShifts() {
       if (!slots.length) return;
@@ -1465,7 +1505,7 @@
           });
         }
       });
-      recalcNotifiedFlags(); saveSlotsToStorage(); renderSlotList(); updateShiftResetButtonUI(); tick();
+      recalcNotifiedFlags(); saveSlotsToStorage(); renderSlotList(); updateShiftResetButtonUI(); tick(true);
     }
 
     // ===== 枠編集・入出力 =====
@@ -1491,17 +1531,17 @@
       slots[i][f] = v;
       if (f === 'start') slots[i].origStart = v;
       if (f === 'end') slots[i].origEnd = v;
-      recalcNotifiedFlags(); saveSlotsToStorage(); tick();
+      recalcNotifiedFlags(); saveSlotsToStorage(); tick(true);
     }
     function addEmptySlot() {
       const last = slots[slots.length - 1], st = last ? addMin(last.end, 3) : '09:00', en = addMin(st, 15);
       slots.push({ group: `枠${slots.length + 1}`, session: operationMode === 'event' ? '1本目' : '4輪', start: st, end: en, origStart: st, origEnd: en, notified: {} });
-      recalcNotifiedFlags(); saveSlotsToStorage(); renderSlotList(); tick();
+      recalcNotifiedFlags(); saveSlotsToStorage(); renderSlotList(); tick(true);
     }
-    function removeSlot(i) { slots.splice(i, 1); saveSlotsToStorage(); renderSlotList(); updateShiftResetButtonUI(); tick(); }
+    function removeSlot(i) { slots.splice(i, 1); saveSlotsToStorage(); renderSlotList(); updateShiftResetButtonUI(); tick(true); }
     function showClearConfirm() { document.getElementById('clear-confirm-box').classList.replace('hidden', 'flex'); document.getElementById('clear-all-btn').classList.add('hidden'); }
     function hideClearConfirm() { document.getElementById('clear-confirm-box').classList.replace('flex', 'hidden'); document.getElementById('clear-all-btn').classList.remove('hidden'); }
-    function executeClearAllSlots() { rawSlots = []; slots = []; saveSlotsToStorage(); renderSlotList(); hideClearConfirm(); updateShiftResetButtonUI(); tick(); }
+    function executeClearAllSlots() { rawSlots = []; slots = []; saveSlotsToStorage(); renderSlotList(); hideClearConfirm(); updateShiftResetButtonUI(); tick(true); }
 
     function parseFlexibleScheduleText(text, skipEmpty = false) {
       const t = String(text || '').trim(); if (!t) return [];
@@ -1664,6 +1704,13 @@
         if (!isManual && window.V2 && window.V2.hasInFlightMutation && window.V2.hasInFlightMutation()) return;
         if (d && d.error) { if (msgEl) msgEl.textContent = `❌ ${d.error}`; return; }
         if (!d || !Array.isArray(d.slots)) throw new Error('Invalid');
+        if (!isManual && operationMode === 'event') {
+          const fp = JSON.stringify({ e: d.eventName || '', s: d.slots });
+          if (fp === lastEventFingerprint) return;
+          lastEventFingerprint = fp;
+        } else if (operationMode === 'event') {
+          lastEventFingerprint = JSON.stringify({ e: d.eventName || '', s: d.slots });
+        }
         if (window.V2 && typeof window.V2.ingestV2Data === 'function') window.V2.ingestV2Data(d, true);
         applyIncomingGasSlots(d.slots, msgEl, d.eventName);
       } catch (e) { if (isManual && msgEl) msgEl.textContent = '❌ 通信エラー: GAS URLとデプロイを確認してください。'; }
@@ -1721,17 +1768,18 @@
     function saveVoiceAndCategoryConfig() { localStorage.setItem(K.rules, JSON.stringify(announcementRules)); localStorage.setItem(K.cats, JSON.stringify(categoryConfig)); recalcNotifiedFlags(); closeModal('voice-modal'); }
     function resetVoiceConfigToDefault() { announcementRules = JSON.parse(JSON.stringify(DEFAULT_RULES)); categoryConfig = JSON.parse(JSON.stringify(DEFAULT_CATS)); saveVoiceAndCategoryConfig(); renderVoiceConfigModal(); }
 
-    function adjustOffset(d) { timeOffsetMs += d; localStorage.setItem(K.offset, String(timeOffsetMs)); recalcNotifiedFlags(); tick(); }
-    function resetOffset() { timeOffsetMs = 0; localStorage.setItem(K.offset, '0'); recalcNotifiedFlags(); tick(); }
+    function adjustOffset(d) { timeOffsetMs += d; localStorage.setItem(K.offset, String(timeOffsetMs)); recalcNotifiedFlags(); tick(true); }
+    function resetOffset() { timeOffsetMs = 0; localStorage.setItem(K.offset, '0'); recalcNotifiedFlags(); tick(true); }
     function syncZeroSeconds() {
       const n = new Date(), ms = n.getSeconds() * 1000 + n.getMilliseconds();
       timeOffsetMs = ms > 30000 ? (60000 - ms) : -ms;
-      localStorage.setItem(K.offset, String(timeOffsetMs)); recalcNotifiedFlags(); tick();
+      localStorage.setItem(K.offset, String(timeOffsetMs)); recalcNotifiedFlags(); tick(true);
     }
     function openModal(id) {
       if (id === 'voice-modal') renderVoiceConfigModal();
       if (id === 'schedule-modal') { hideClearConfirm(); renderSlotList(); updateAutoSyncUI(); }
       const el = document.getElementById(id); el.classList.remove('hidden'); el.classList.add('flex');
+      if (id === 'clock-modal') tick(true);
     }
     function closeModal(id) { const el = document.getElementById(id); el.classList.add('hidden'); el.classList.remove('flex'); }
     function switchScheduleTab(tab) {
@@ -1742,6 +1790,6 @@
     }
     const escapeHtml = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   </script>
-  <script src="./app-views.js?v=2.9"></script>
+  <script src="./app-views.js?v=2.10"></script>
 </body>
 </html>
