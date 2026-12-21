@@ -54,7 +54,10 @@
   let editingEntryId = null;
   let isBusy = false;
   let inFlightMutations = 0;
+  let mutationEpoch = 0;
+  let mutationQueue = Promise.resolve();
   let lastRev = '';
+  let lastDataSig = '';
   let lastCountdownSec = -1;
   let lastMonitorStartNo = -1;
 
@@ -211,7 +214,8 @@
   }
 
   /**
-   * 楽観的UI更新（体感0秒）＋ バックグラウンドGAS保存
+   * 楽観的UI更新（体感0秒）＋ 直列FIFOキューによるバックグラウンドGAS保存
+   * 連続タップしても送信順が入れ替わらず、前後枠の確認済みが巻き戻らない設計
    */
   async function optimisticGasMutation(action, data, mutateLocalFn, instantToastMsg) {
     if (isDemoMode) {
@@ -230,7 +234,6 @@
       if (!entered) return null;
     }
 
-    const prevSnapshot = JSON.parse(JSON.stringify(v2State));
     const entriesCopy = JSON.parse(JSON.stringify(v2State.entries || []));
     const statusesCopy = buildStatusesMapFromCurrentState();
 
@@ -238,6 +241,7 @@
     try {
       mutateLocalFn(entriesCopy, statusesCopy);
       v2State = computeStateLocally(entriesCopy, statusesCopy, new Date().toLocaleTimeString('ja-JP') + ' (送信中...)');
+      lastDataSig = '';
       if (typeof applyIncomingGasSlots === 'function' && (typeof operationMode === 'undefined' || operationMode === 'normal')) {
         applyIncomingGasSlots(v2State.slots, null, '');
       }
@@ -245,48 +249,68 @@
       if (instantToastMsg) showToast(instantToastMsg);
     } catch (e) {}
 
-    // 2. 裏側でGASへ保存し、完了後にサーバー正本で確定（エラー時のみロールバック）
+    // 2. 裏側でGASへ1件ずつ順番に保存（並列競合・順不同レスポンスを完全防止）
     inFlightMutations++;
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action, pin: staffPin, ...data }),
-        redirect: 'follow'
-      });
-      const json = JSON.parse((await res.text()).trim());
-      if (!json.ok) {
-        v2State = prevSnapshot;
-        renderActiveView();
-        if (json.code === 'INVALID_PIN') {
+    mutationEpoch++;
+
+    const runOne = async () => {
+      try {
+        let res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action, pin: staffPin, ...data }),
+          redirect: 'follow'
+        });
+        let json = JSON.parse((await res.text()).trim());
+        if (!json.ok && json.code === 'INVALID_PIN') {
           staffPin = '';
           localStorage.removeItem(V2_KEYS.pin);
           const retryPin = await requestPinFromUser('パスコードが違います。再入力してください。');
-          if (retryPin) return await optimisticGasMutation(action, data, mutateLocalFn, instantToastMsg);
-          return null;
-        }
-        showToast(json.error || '保存に失敗しました（元の状態に戻しました）', 'error');
-        return null;
-      }
-      if (json.state) {
-        if (json.state.rev) lastRev = String(json.state.rev);
-        if (inFlightMutations <= 1) {
-          ingestV2Data(json.state, false);
-          if (typeof applyIncomingGasSlots === 'function' && (typeof operationMode === 'undefined' || operationMode === 'normal')) {
-            applyIncomingGasSlots(json.state.slots, document.getElementById('sync-status-msg'), '');
+          if (retryPin) {
+            res = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({ action, pin: staffPin, ...data }),
+              redirect: 'follow'
+            });
+            json = JSON.parse((await res.text()).trim());
+          } else {
+            if (typeof syncFromGasNow === 'function') setTimeout(() => syncFromGasNow(false, true), 50);
+            return null;
           }
         }
+        if (!json.ok) {
+          showToast(json.error || '保存に失敗しました（サーバー最新状態へ同期します）', 'error');
+          if (typeof syncFromGasNow === 'function') setTimeout(() => syncFromGasNow(false, true), 50);
+          return null;
+        }
+        if (json.state) {
+          if (json.state.rev && Number(json.state.rev) >= Number(lastRev || 0)) {
+            lastRev = String(json.state.rev);
+          }
+          // キューの最後（待機中の後続操作なし）だけサーバー正本で画面を確定
+          if (inFlightMutations <= 1) {
+            ingestV2Data(json.state, false);
+            if (typeof applyIncomingGasSlots === 'function' && (typeof operationMode === 'undefined' || operationMode === 'normal')) {
+              applyIncomingGasSlots(json.state.slots, document.getElementById('sync-status-msg'), '');
+            }
+          }
+        }
+        return json;
+      } catch (err) {
+        console.error(err);
+        showToast('通信エラーが発生しました（最新状態へ再同期します）', 'error');
+        if (typeof syncFromGasNow === 'function') setTimeout(() => syncFromGasNow(false, true), 100);
+        return null;
+      } finally {
+        inFlightMutations = Math.max(0, inFlightMutations - 1);
+        mutationEpoch++;
       }
-      return json;
-    } catch (err) {
-      console.error(err);
-      v2State = prevSnapshot;
-      renderActiveView();
-      showToast('通信エラーのため元に戻しました', 'error');
-      return null;
-    } finally {
-      inFlightMutations = Math.max(0, inFlightMutations - 1);
-    }
+    };
+
+    const taskPromise = mutationQueue.then(runOne, runOne);
+    mutationQueue = taskPromise.catch(() => {});
+    return taskPromise;
   }
 
   // ===== トースト通知 =====
@@ -453,6 +477,7 @@
     }
 
     isBusy = true;
+    mutationEpoch++;
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -487,6 +512,7 @@
       return null;
     } finally {
       isBusy = false;
+      mutationEpoch++;
     }
   }
 
@@ -582,20 +608,26 @@
     return { ok: true };
   }
 
-  // ===== 受信データの取り込み（v1 / v2 両対応） =====
-  function ingestV2Data(data, fromGet = true) {
-    if (!data) return;
+  // ===== 受信データの取り込み（v1 / v2 両対応・古いrevおよび無変化再描画を自動スキップ） =====
+  function ingestV2Data(data, fromGet = true, isManual = false) {
+    if (!data) return false;
     if (Array.isArray(data.presets)) eventPresets = data.presets;
     if (data.mode === 'event') {
       renderActiveView();
-      return;
+      return true;
     }
 
     if (Array.isArray(data.slots) && data.slots.length) {
-      if (data.rev) lastRev = String(data.rev);
+      if (fromGet && !isManual && data.rev && lastRev && Number(data.rev) < Number(lastRev)) {
+        return false; // 遅れて到着した古いGETレスポンスを無視
+      }
+      if (data.rev && (isManual || Number(data.rev) >= Number(lastRev || 0))) {
+        lastRev = String(data.rev);
+      }
       const hasV2No = data.slots.some(s => typeof s.no === 'number');
+      let nextState;
       if (hasV2No) {
-        v2State = {
+        nextState = {
           updatedAt: data.updatedAt || new Date().toLocaleTimeString('ja-JP'),
           slots: data.slots,
           entries: Array.isArray(data.entries) ? data.entries : [],
@@ -604,7 +636,7 @@
         };
       } else {
         const byStart = new Map(data.slots.map(s => [String(s.start || '').padStart(5, '0'), s]));
-        v2State = {
+        nextState = {
           updatedAt: new Date().toLocaleTimeString('ja-JP') + ' (v1互換)',
           slots: DEFAULT_SLOT_DEFS.map(d => {
             const m = byStart.get(d.start);
@@ -629,12 +661,20 @@
           stats: v2State.stats
         };
       }
+      const nextSig = JSON.stringify({ s: nextState.slots, e: nextState.entries });
+      v2State = nextState;
       if (fromGet && isDemoMode) {
         isDemoMode = false;
         localStorage.setItem(V2_KEYS.demoMode, 'false');
       }
+      if (fromGet && !isManual && nextSig === lastDataSig) {
+        return false; // 内容に変化なし（20秒キャッシュ更新のみ）ならDOM再描画をスキップ
+      }
+      lastDataSig = nextSig;
       renderActiveView();
+      return true;
     }
+    return false;
   }
 
   // ===== 時刻・カウントダウン共通計算 =====
@@ -1817,6 +1857,10 @@
     return inFlightMutations > 0;
   }
 
+  function getMutationEpoch() {
+    return mutationEpoch;
+  }
+
   window.V2 = {
     switchAppView,
     onOperationModeChanged,
@@ -1826,6 +1870,7 @@
     ingestV2Data,
     getLastRev,
     hasInFlightMutation,
+    getMutationEpoch,
     onTick,
     openAddEntryModal,
     openEditEntryModal,

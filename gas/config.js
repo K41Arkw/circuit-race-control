@@ -115,8 +115,9 @@ function onOpen() {
     .addItem('③ スタッフ用パスコードを設定', 'setStaffPasscodePrompt')
     .addItem('④ Gemini APIキーを設定（スクショ読込用）', 'setGeminiApiKeyPrompt')
     .addItem('⑤ Discord テスト通知を送信', 'testDiscord')
+    .addItem('⑥ 受付表リアルタイム編集トリガーを登録', 'installEditTrigger')
     .addSeparator()
-    .addItem('⑥ 当日データリセット（実績アーカイブ付き）', 'resetData')
+    .addItem('⑦ 当日データリセット（実績アーカイブ付き）', 'resetData')
     .addToUi();
 }
 
@@ -229,6 +230,7 @@ function setupSheetsV2() {
   // 5. 総合シートを値ベースで再生成
   const state = computeNormalState_(ss);
   syncSummarySheet_(ss, state);
+  ensureInstallableEditTrigger_(ss);
 
   try {
     SpreadsheetApp.getUi().alert(
@@ -260,11 +262,47 @@ function manualRebuildSummary() {
 }
 
 /**
- * スプレッドシートを手動編集した際の同期 ＆ 高速キャッシュ更新
- * - 「総合」シート J列（センターチェック） / K列（カート枠化）の手入力を「枠ステータス」へ即反映
- * - アプリ側（5秒自動同期）へ即時反映されるようキャッシュも最新化
+ * インストール型 onEdit トリガーを登録（他アカウント編集でも AuthMode.FULL で即時同期）
  */
+function ensureInstallableEditTrigger_(ss) {
+  try {
+    if (typeof ScriptApp === 'undefined') return false;
+    const triggers = ScriptApp.getProjectTriggers();
+    const exists = triggers.some(t => t.getHandlerFunction() === 'onSpreadsheetEdit');
+    if (!exists) {
+      ScriptApp.newTrigger('onSpreadsheetEdit').forSpreadsheet(ss || SpreadsheetApp.getActiveSpreadsheet()).onEdit().create();
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function installEditTrigger() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ok = ensureInstallableEditTrigger_(ss);
+  try {
+    SpreadsheetApp.getUi().alert(
+      ok ? '完了' : '注意',
+      ok ? '受付表の手動編集リアルタイム同期トリガーを登録しました。' : 'トリガー登録に失敗しました。スクリプト権限を確認してください。',
+      SpreadsheetApp.getUi().ButtonSet.OK
+    );
+  } catch (e) {}
+}
+
+/**
+ * スプレッドシートを手動編集した際の同期 ＆ 高速キャッシュ更新
+ * - 簡易トリガー onEdit / インストール型トリガー onSpreadsheetEdit の双方に対応（冪等・排他制御付き）
+ */
+function onSpreadsheetEdit(e) {
+  handleSpreadsheetEditEvent_(e);
+}
+
 function onEdit(e) {
+  handleSpreadsheetEditEvent_(e);
+}
+
+function handleSpreadsheetEditEvent_(e) {
   try {
     if (e && e.range) {
       const sh = e.range.getSheet();
@@ -308,49 +346,63 @@ function syncManualSummaryEditToStatus_(ss, summarySh, range) {
     return;
   }
 
-  let stSh = ss.getSheetByName(SH_STATUS);
-  if (!stSh || stSh.getLastRow() < SLOT_DEFS.length + 1) {
-    invalidateAllCaches_();
-    return;
-  }
+  const lock = LockService.getScriptLock();
+  const hasLock = lock.tryLock(5000);
+  try {
+    let stSh = ss.getSheetByName(SH_STATUS);
+    if (!stSh || stSh.getLastRow() < SLOT_DEFS.length + 1) {
+      invalidateAllCaches_();
+      return;
+    }
 
-  const nowHHMM = formatNow_(ss, 'HH:mm');
-  let changedForceKart = false;
-  let updatedAny = false;
+    const nowHHMM = formatNow_(ss, 'HH:mm');
+    let changedForceKart = false;
+    let updatedAny = false;
 
-  for (let row = r1; row <= r2; row++) {
-    const slotNo = summaryRowToSlotNo_(row);
-    if (!slotNo) continue;
-    const stRow = slotNo + 1;
+    for (let row = r1; row <= r2; row++) {
+      const slotNo = summaryRowToSlotNo_(row);
+      if (!slotNo) continue;
+      const stRow = slotNo + 1;
 
-    if (hitsCheck) {
-      const rawVal = summarySh.getRange(row, 10).getValue();
-      const checked = isCheckedText_(rawVal);
-      const curForce = stSh.getRange(stRow, 5).getValue();
-      stSh.getRange(stRow, 4, 1, 3).setValues([[checked, curForce, checked ? nowHHMM : '']]);
-      const normalized = checked ? '👍' : '未確認';
-      if (String(rawVal || '').trim() !== normalized) {
-        summarySh.getRange(row, 10).setValue(normalized);
+      if (hitsCheck) {
+        const rawVal = summarySh.getRange(row, 10).getValue();
+        const checked = isCheckedText_(rawVal);
+        const stRowVals = stSh.getRange(stRow, 4, 1, 3).getValues()[0];
+        const curChecked = stRowVals[0] === true || stRowVals[0] === 'TRUE' || stRowVals[0] === '👍' || stRowVals[0] === '確認済み';
+        const curForce = stRowVals[1];
+        if (curChecked !== checked) {
+          stSh.getRange(stRow, 4, 1, 3).setValues([[checked, curForce, checked ? nowHHMM : '']]);
+          updatedAny = true;
+        }
+        const normalized = checked ? '👍' : '未確認';
+        if (String(rawVal === null || rawVal === undefined ? '' : rawVal).trim() !== normalized) {
+          summarySh.getRange(row, 10).setValue(normalized);
+        }
       }
-      updatedAny = true;
+      if (hitsForce) {
+        const rawForce = summarySh.getRange(row, 11).getValue();
+        const forceBool = rawForce === true || String(rawForce).toUpperCase() === 'TRUE';
+        const curForceVal = stSh.getRange(stRow, 5).getValue();
+        const curForceBool = curForceVal === true || String(curForceVal).toUpperCase() === 'TRUE';
+        if (curForceBool !== forceBool) {
+          stSh.getRange(stRow, 5).setValue(forceBool);
+          changedForceKart = true;
+          updatedAny = true;
+        }
+      }
     }
-    if (hitsForce) {
-      const rawForce = summarySh.getRange(row, 11).getValue();
-      const forceBool = rawForce === true || String(rawForce).toUpperCase() === 'TRUE';
-      stSh.getRange(stRow, 5).setValue(forceBool);
-      changedForceKart = true;
-      updatedAny = true;
-    }
-  }
 
-  if (updatedAny) {
-    invalidateAllCaches_();
-    const nextState = computeNormalState_(ss);
-    if (changedForceKart) {
-      syncSummarySheet_(ss, nextState);
+    if (updatedAny) {
+      SpreadsheetApp.flush();
+      invalidateAllCaches_();
+      const nextState = computeNormalState_(ss);
+      if (changedForceKart) {
+        syncSummarySheet_(ss, nextState);
+        SpreadsheetApp.flush();
+      }
+      writeNormalCache_(nextState);
     }
-    writeNormalCache_(nextState);
-  } else {
-    invalidateAllCaches_();
+  } finally {
+    if (hasLock) lock.releaseLock();
   }
 }

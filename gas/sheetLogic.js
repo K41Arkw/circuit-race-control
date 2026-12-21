@@ -5,7 +5,7 @@
 const CACHE_KEY_NORMAL = 'rc_v2_normal_payload';
 const CACHE_KEY_EVENT  = 'rc_v2_event_payload';
 const CACHE_KEY_REV    = 'rc_v2_normal_rev';
-const CACHE_TTL_SEC    = 300; // 5分（書き込み時に即更新されるため常に最新）
+const CACHE_TTL_SEC    = 20;  // 20秒（書き込み時に即更新＋シート直接編集も最大20秒で自動追従）
 
 function getScriptCacheSafe_() {
   try { return CacheService.getScriptCache(); } catch (e) { return null; }
@@ -23,14 +23,18 @@ function writeNormalCache_(state) {
   try {
     const rev = state.rev || String(Date.now());
     state.rev = rev;
+    let passReq = true;
+    let gemCfg = false;
+    try { passReq = Boolean(getStaffPasscode_()); } catch (e1) {}
+    try { gemCfg = Boolean(getGeminiApiKey_()); } catch (e2) {}
     const payload = JSON.stringify({
       ok: true,
       version: 2,
       mode: 'normal',
       rev: rev,
       updatedAt: state.updatedAt,
-      passCodeRequired: Boolean(getStaffPasscode_()),
-      geminiConfigured: Boolean(getGeminiApiKey_()),
+      passCodeRequired: passReq,
+      geminiConfigured: gemCfg,
       slots: state.slots,
       entries: state.entries,
       passKarts: state.passKarts,
@@ -124,6 +128,70 @@ function formatCellTime_(v, ss) {
   const s = String(v || '').trim();
   const m = s.match(/(\d{1,2}:\d{2})/);
   return m ? m[1] : s;
+}
+
+/**
+ * 「総合」シートの J列（センターチェック）/ K列（カート枠化）と「枠ステータス」を突き合わせ、
+ * スプレッドシート直接編集（onEdit未発火やAPI編集含む）を取りこぼさず同期する
+ * @return {{ changed: boolean, forceKartChanged: boolean }}
+ */
+function reconcileSummaryManualEdits_(ss, excludeSlotNo, excludeField) {
+  const sumSh = ss.getSheetByName(SH_SUMMARY);
+  const stSh = ss.getSheetByName(SH_STATUS);
+  if (!sumSh || !stSh || sumSh.getLastRow() < 20 || stSh.getLastRow() < SLOT_DEFS.length + 1) {
+    return { changed: false, forceKartChanged: false };
+  }
+
+  // 1回の読み込みで J3:K20 (18行x2列) と 枠ステータス D2:F17 (16行x3列) を比較
+  const sumVals = sumSh.getRange(3, 10, 18, 2).getValues();
+  const stVals = stSh.getRange(2, 4, SLOT_DEFS.length, 3).getValues();
+  const nowHHMM = formatNow_(ss, 'HH:mm');
+
+  let changed = false;
+  let forceKartChanged = false;
+  const normSummaryUpdates = []; // [{ row, val }]
+
+  for (let i = 0; i < SLOT_DEFS.length; i++) {
+    const slotNo = i + 1;
+    const sumOffset = slotNo <= 7 ? (slotNo - 1) : (slotNo + 1); // 午前:0..6(行3..9), 午後:9..17(行12..20)
+    const rawCheck = sumVals[sumOffset][0];
+    const rawForce = sumVals[sumOffset][1];
+
+    const stChecked = stVals[i][0] === true || stVals[i][0] === 'TRUE' || stVals[i][0] === '👍' || stVals[i][0] === '確認済み';
+    const stForce = stVals[i][1] === true || stVals[i][1] === 'TRUE';
+
+    const skipCheck = (excludeSlotNo === slotNo && (!excludeField || excludeField === 'checked'));
+    const skipForce = (excludeSlotNo === slotNo && (!excludeField || excludeField === 'forceKart'));
+
+    if (!skipCheck) {
+      const sumChecked = isCheckedText_(rawCheck);
+      if (sumChecked !== stChecked) {
+        stVals[i][0] = sumChecked;
+        stVals[i][2] = sumChecked ? nowHHMM : '';
+        changed = true;
+        const normalized = sumChecked ? '👍' : '未確認';
+        if (String(rawCheck === null || rawCheck === undefined ? '' : rawCheck).trim() !== normalized) {
+          normSummaryUpdates.push({ row: slotNo <= 7 ? (slotNo + 2) : (slotNo + 4), val: normalized });
+        }
+      }
+    }
+
+    if (!skipForce) {
+      const sumForce = rawForce === true || String(rawForce).toUpperCase() === 'TRUE';
+      if (sumForce !== stForce) {
+        stVals[i][1] = sumForce;
+        changed = true;
+        forceKartChanged = true;
+      }
+    }
+  }
+
+  if (changed) {
+    stSh.getRange(2, 4, SLOT_DEFS.length, 3).setValues(stVals);
+    normSummaryUpdates.forEach(u => sumSh.getRange(u.row, 10).setValue(u.val));
+    SpreadsheetApp.flush();
+  }
+  return { changed: changed, forceKartChanged: forceKartChanged };
 }
 
 /**

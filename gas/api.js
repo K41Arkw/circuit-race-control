@@ -35,8 +35,20 @@ function doGet(e) {
       return createGasResponse_(e, evObj);
     }
 
-    // 一般営業モード（初回キャッシュミス時は算出してキャッシュ格納）
+    // 一般営業モード（キャッシュミス時・強制同期時は「総合」手動編集も突き合わせてから最新状態を返す）
+    let rec = { changed: false, forceKartChanged: false };
+    const readLock = LockService.getScriptLock();
+    const gotLock = readLock.tryLock(3000);
+    try {
+      rec = reconcileSummaryManualEdits_(ss);
+    } finally {
+      if (gotLock) readLock.releaseLock();
+    }
     const state = computeNormalState_(ss);
+    if (rec.forceKartChanged) {
+      syncSummarySheet_(ss, state);
+      SpreadsheetApp.flush();
+    }
     writeNormalCache_(state);
     return createGasResponse_(e, {
       ok: true,
@@ -131,6 +143,7 @@ function doPost(e) {
       result = { ok: false, error: '未対応の action です: ' + action };
     }
 
+    SpreadsheetApp.flush();
     return createJsonOutput_(result);
   } catch (err) {
     console.error(err);
@@ -154,6 +167,9 @@ function handleAddEntry_(ss, p) {
     setupSheetsV2();
     logSh = ss.getSheetByName(SH_LOG);
   }
+
+  // 先に「総合」シート側の手動チェックを取り込み、他枠の👍を失わないようにする
+  reconcileSummaryManualEdits_(ss, def.no, 'checked');
 
   // 1回だけ読み込み、メモリ上で新エントリーを追加して再読み込みを省略
   const existingEntries = readEntries_(ss, false);
@@ -264,6 +280,7 @@ function handleUpdateEntry_(ss, p) {
     carInfo: carInfo, rk1: rk1, rk2: rk2, passPlan: passPlan,
     endSlotNo: endSlotNo, status: '有効'
   });
+  reconcileSummaryManualEdits_(ss);
   const activeEntries = allEntries.filter(e => e.status === '有効');
   const nextState = computeNormalState_(ss, activeEntries, readSlotStatuses_(ss));
   syncSummarySheet_(ss, nextState);
@@ -285,6 +302,7 @@ function handleCancelEntry_(ss, id) {
   logSh.getRange(target.rowIndex, 3).setValue(formatNow_(ss, 'yyyy/MM/dd HH:mm:ss'));
   logSh.getRange(target.rowIndex, 18).setValue('キャンセル');
 
+  reconcileSummaryManualEdits_(ss);
   const remaining = entries.filter(e => e.id !== targetId);
   const nextState = computeNormalState_(ss, remaining, readSlotStatuses_(ss));
   syncSummarySheet_(ss, nextState);
@@ -314,9 +332,13 @@ function handleToggleStatus_(ss, slotNo, field, value) {
   const no = toSafeInt_(slotNo, 0);
   if (no < 1 || no > 16) throw new Error('枠Noが不正です');
 
+  // 他枠の「総合」シート手動入力を先に保全してから対象枠のみ更新
+  const rec = reconcileSummaryManualEdits_(ss, no, field);
+
   const boolVal = Boolean(value);
   const nowHHMM = boolVal ? formatNow_(ss, 'HH:mm') : '';
   setSlotStatusField_(ss, no, field, boolVal, nowHHMM);
+  SpreadsheetApp.flush();
 
   const statusMap = readSlotStatuses_(ss);
   if (statusMap[no]) {
@@ -324,7 +346,7 @@ function handleToggleStatus_(ss, slotNo, field, value) {
     else if (field === 'forceKart') { statusMap[no].forceKart = boolVal; }
   }
   const nextState = computeNormalState_(ss, readEntries_(ss, false), statusMap);
-  if (field === 'checked') {
+  if (field === 'checked' && !rec.forceKartChanged) {
     syncSummaryCheckCellOnly_(ss, no, boolVal); // 1セルだけ超高速更新
   } else {
     syncSummarySheet_(ss, nextState);
