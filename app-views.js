@@ -101,9 +101,9 @@
     demoStatuses[6].checked = true;
     demoStatuses[6].checkedAt = '10:55';
     demoEntries = [
-      { id: 'DEMO_1', slotNo: 6, category: '4輪', count: 5, extraCount: 0, transponderCount: 2, transponderNo: '12, 15', newCount: 1, bibNo: '', carInfo: 'GR86白, ルーテシアRS黄, ロードスター赤', rk1: 0, rk2: 0, passPlan: '', endSlotNo: 0, createdAt: '10:49' },
+      { id: 'DEMO_1', slotNo: 6, category: '4輪', count: 5, extraCount: 0, transponderCount: 2, transponderNo: '101, 102', newCount: 1, bibNo: '', carInfo: 'GR86白, ルーテシアRS黄, ロードスター赤', rk1: 0, rk2: 0, passPlan: '', endSlotNo: 0, createdAt: '10:49' },
       { id: 'DEMO_2', slotNo: 7, category: '4輪', count: 1, extraCount: 0, transponderCount: 0, transponderNo: '', newCount: 1, bibNo: '', carInfo: 'メガーヌRS黄', rk1: 0, rk2: 0, passPlan: '', endSlotNo: 0, createdAt: '11:25' },
-      { id: 'DEMO_3', slotNo: 8, category: '持込カート', count: 2, extraCount: 0, transponderCount: 1, transponderNo: '31', newCount: 0, bibNo: '7', carInfo: 'KT100', rk1: 0, rk2: 0, passPlan: '午後', endSlotNo: 0, createdAt: '12:40' },
+      { id: 'DEMO_3', slotNo: 8, category: '持込カート', count: 2, extraCount: 0, transponderCount: 1, transponderNo: '103', newCount: 0, bibNo: '7', carInfo: 'KT100', rk1: 0, rk2: 0, passPlan: '午後', endSlotNo: 0, createdAt: '12:40' },
       { id: 'DEMO_4', slotNo: 9, category: 'レンタルカート', count: 5, extraCount: 0, transponderCount: 0, transponderNo: '', newCount: 0, bibNo: '', carInfo: '', rk1: 3, rk2: 2, passPlan: '', endSlotNo: 0, createdAt: '12:50' }
     ];
     eventPresets = [
