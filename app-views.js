@@ -795,12 +795,20 @@
           </div>
           <div class="flex items-center justify-between gap-2 text-xs">
             <div class="flex flex-wrap items-center gap-2 text-[#8b949e]">
-              <span>台数 <strong class="text-[#e6edf3]">${s.count}</strong></span>
+              ${(s.count > 0 || !(s.rk1 || s.rk2)) ? `<span>台数 <strong class="text-[#e6edf3]">${s.count}</strong></span>` : ''}
               ${s.transponder > 0 ? `<span>計測 <strong class="text-[#c9d1d9]">${s.transponder}</strong></span>` : ''}
               ${s.newEntry > 0 ? `<span class="text-[#f85149] font-bold">新規 ${s.newEntry}</span>` : ''}
-              ${(s.rk1 || s.rk2) ? `<span class="text-[#e3b341] font-bold">RK ${s.rk1}/${s.rk2}</span>` : ''}
+              ${(s.rk1 || s.rk2) ? `
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="inline-flex items-baseline gap-1 px-2 py-0.5 rounded-md ${s.rk1 > 0 ? 'bg-[#2f81f7]/20 border border-[#58a6ff]/55 text-[#79c0ff]' : 'bg-[#232830] border border-[#30363d] text-[#6e7681]'} font-bold text-xs">
+                    前半 <strong class="tabular-timer text-lg md:text-2xl font-black ${s.rk1 > 0 ? 'text-[#f0f6fc]' : 'text-[#6e7681]'} leading-none">${s.rk1 || 0}</strong><span class="text-[11px]">名</span>
+                  </span>
+                  <span class="inline-flex items-baseline gap-1 px-2 py-0.5 rounded-md ${s.rk2 > 0 ? 'bg-[#d29922]/20 border border-[#e3b341]/55 text-[#f2cc60]' : 'bg-[#232830] border border-[#30363d] text-[#6e7681]'} font-bold text-xs">
+                    後半 <strong class="tabular-timer text-lg md:text-2xl font-black ${s.rk2 > 0 ? 'text-[#f0f6fc]' : 'text-[#6e7681]'} leading-none">${s.rk2 || 0}</strong><span class="text-[11px]">名</span>
+                  </span>
+                </span>` : ''}
             </div>
-            <button onclick="V2.toggleCenterCheck(${s.no}, ${!s.checked})" class="px-2.5 py-1 rounded-md text-[11px] font-bold border transition active:scale-95 ${s.checked ? 'bg-[#238636]/20 border-[#2ea043]/50 text-[#3fb950]' : 'bg-[#232830] hover:bg-[#30363d] border-[#30363d] text-[#c9d1d9]'}">
+            <button onclick="V2.toggleCenterCheck(${s.no}, ${!s.checked})" class="px-2.5 py-1 rounded-md text-[11px] font-bold border transition active:scale-95 shrink-0 ${s.checked ? 'bg-[#238636]/20 border-[#2ea043]/50 text-[#3fb950]' : 'bg-[#232830] hover:bg-[#30363d] border-[#30363d] text-[#c9d1d9]'}">
               ${s.checked ? '👍 確認済' : '未確認'}
             </button>
           </div>
@@ -812,8 +820,20 @@
           const meas = e.transponderNo
             ? `${e.transponderCount > 0 ? e.transponderCount + '台 ' : ''}(${esc(e.transponderNo)})`
             : (e.transponderCount > 0 ? `${e.transponderCount}台` : '-');
-          const carLine = (e.newCount > 0 ? `<span class="px-1.5 py-0.5 rounded bg-[#da3633]/15 text-[#f85149] border border-[#da3633]/35 font-bold text-[10px] mr-1">新規${e.newCount}</span>` : '')
-            + esc(e.carInfo || (e.category === 'レンタルカート' ? `前半 ${e.rk1 || 0}名 / 後半 ${e.rk2 || 0}名` : '-'));
+          const isRkEntry = e.category === 'レンタルカート';
+          const carLine = isRkEntry
+            ? `<div class="grid grid-cols-2 gap-2 pt-1">
+                <div class="flex items-baseline justify-between px-2.5 py-1.5 rounded-lg ${e.rk1 > 0 ? 'bg-[#2f81f7]/15 border border-[#58a6ff]/50' : 'bg-[#121417] border border-[#2d333b]'}">
+                  <span class="text-xs font-bold ${e.rk1 > 0 ? 'text-[#79c0ff]' : 'text-[#6e7681]'}">前半 (RK)</span>
+                  <span class="tabular-timer text-xl md:text-2xl font-black ${e.rk1 > 0 ? 'text-[#f0f6fc]' : 'text-[#6e7681]'} leading-none">${e.rk1 || 0}<span class="text-xs font-bold ml-0.5 text-[#8b949e]">名</span></span>
+                </div>
+                <div class="flex items-baseline justify-between px-2.5 py-1.5 rounded-lg ${e.rk2 > 0 ? 'bg-[#d29922]/15 border border-[#e3b341]/50' : 'bg-[#121417] border border-[#2d333b]'}">
+                  <span class="text-xs font-bold ${e.rk2 > 0 ? 'text-[#f2cc60]' : 'text-[#6e7681]'}">後半 (RK)</span>
+                  <span class="tabular-timer text-xl md:text-2xl font-black ${e.rk2 > 0 ? 'text-[#f0f6fc]' : 'text-[#6e7681]'} leading-none">${e.rk2 || 0}<span class="text-xs font-bold ml-0.5 text-[#8b949e]">名</span></span>
+                </div>
+              </div>`
+            : ((e.newCount > 0 ? `<span class="px-1.5 py-0.5 rounded bg-[#da3633]/15 text-[#f85149] border border-[#da3633]/35 font-bold text-[10px] mr-1">新規${e.newCount}</span>` : '')
+              + esc(e.carInfo || '-'));
           const qtyLabel = e.category === '持込カート'
             ? `1台 (${e.count}名)`
             : `${e.count}${e.category === 'レンタルカート' || e.category === '貸切' ? '名' : '台'}`;
