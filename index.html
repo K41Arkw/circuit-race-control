@@ -592,7 +592,10 @@
   <div id="voice-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-4 z-50">
     <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-4xl w-full max-h-[90dvh] flex flex-col shadow-2xl">
       <div class="flex items-center justify-between border-b border-[#2d333b] px-5 py-3">
-        <h2 class="text-base font-bold text-[#e6edf3]">🎙️ 音声アナウンス仕様・枠種別呼称・VOICEVOX設定</h2>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h2 class="text-base font-bold text-[#e6edf3]">🎙️ 音声アナウンス仕様・枠種別呼称・VOICEVOX設定</h2>
+          <span class="px-2 py-0.5 rounded bg-[#2f81f7]/15 border border-[#58a6ff]/40 text-[11px] font-bold text-[#79c0ff]">標準音声: VOICEVOX:四国めたん内蔵</span>
+        </div>
         <button onclick="closeModal('voice-modal')" class="text-[#8b949e] hover:text-[#e6edf3] text-xl font-bold px-2">✕</button>
       </div>
       <div class="p-5 overflow-y-auto space-y-6 text-sm">
@@ -1232,7 +1235,7 @@
           const diff = now.getTime() - ((rule.anchor === 'start' ? st : en) + Number(rule.offsetSec) * 1000);
           if (diff >= 0 && diff < 2500 && !slot.notified[rule.id]) {
             slot.notified[rule.id] = true;
-            triggerAnnouncement(rule.id, String(rule.template || '').replace(/\{種別\}/g, cat.spokenName));
+            triggerAnnouncement(rule.id, String(rule.template || '').replace(/\{種別\}/g, cat.spokenName), cat.spokenName);
           }
         });
       });
@@ -1429,7 +1432,79 @@
       }
     }
 
-    // ===== 音声・チャイム =====
+    // ===== 音声・チャイム（VOICEVOX:四国めたん内蔵＋カスタム音源対応） =====
+    const METAN_RULE_MAP = {
+      before_start_1m: 'event_start_1m',
+      start: 'event_start',
+      before_end_5m: 'ctrl_end_5m',
+      before_end_1m: 'event_end_1m',
+      end: 'event_end'
+    };
+    const METAN_CAT_MAP = {
+      '4輪': 'ctrl_cat_4w', '４輪': 'ctrl_cat_4w',
+      'カート': 'ctrl_cat_kart', '持込カート': 'ctrl_cat_kart', 'レンタルカート': 'ctrl_cat_kart',
+      '貸切': 'ctrl_cat_kashikiri',
+      'なんでも': 'ctrl_cat_nandemo',
+      'モスキン': 'ctrl_cat_moskin', 'MOSKIN': 'ctrl_cat_moskin',
+      'A': 'ctrl_grp_A', 'B': 'ctrl_grp_B', 'C': 'ctrl_grp_C', 'D': 'ctrl_grp_D', 'E': 'ctrl_grp_E', 'F': 'ctrl_grp_F',
+      '初級': 'ctrl_grp_shokyu', '中級': 'ctrl_grp_chukyu', '上級': 'ctrl_grp_jokyu'
+    };
+    const METAN_RK_MAP = {
+      rk_first_1m: 'ctrl_rk_first_1m',
+      rk_first_end: 'ctrl_rk_first_end',
+      rk_second_1m: 'ctrl_rk_second_1m',
+      rk_second_end: 'ctrl_rk_second_end'
+    };
+    const metanBufCache = new Map();
+    let metanActiveSources = [];
+
+    function stopMetanPlayback() {
+      metanActiveSources.forEach(s => { try { s.stop(); } catch (e) {} });
+      metanActiveSources = [];
+    }
+    async function loadMetanBuffer(key) {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (metanBufCache.has(key)) return metanBufCache.get(key);
+      const r = await fetch(`./pa-audio/${key}.mp3`);
+      if (!r.ok) throw new Error('Audio fetch failed: ' + key);
+      const buf = await audioCtx.decodeAudioData(await r.arrayBuffer());
+      metanBufCache.set(key, buf);
+      return buf;
+    }
+    async function playMetanSequence(keys) {
+      if (!keys.length || isMuted) return false;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') await audioCtx.resume();
+        const bufs = [];
+        for (const k of keys) bufs.push(await loadMetanBuffer(k));
+        if (isMuted) return true;
+        stopMetanPlayback();
+        let cursor = audioCtx.currentTime + 0.03;
+        const srcs = [];
+        for (const b of bufs) {
+          const src = audioCtx.createBufferSource();
+          src.buffer = b;
+          src.connect(audioCtx.destination);
+          src.start(cursor);
+          srcs.push(src);
+          cursor += b.duration + 0.04;
+        }
+        metanActiveSources = srcs;
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+    function resolveMetanKeys(ruleId, spokenCat) {
+      if (METAN_RK_MAP[ruleId]) return [METAN_RK_MAP[ruleId]];
+      const ruleKey = METAN_RULE_MAP[ruleId];
+      if (!ruleKey) return null;
+      const clean = String(spokenCat || '').trim().replace(/枠$|グループ$/g, '').trim();
+      const catKey = METAN_CAT_MAP[clean] || METAN_CAT_MAP[clean.toUpperCase()] || '';
+      return catKey ? [catKey, ruleKey] : [ruleKey];
+    }
+
     async function unlockSystem() {
       try {
         if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1437,12 +1512,19 @@
         playChime();
         if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(''); u.volume = 0; speechSynthesis.speak(u); }
         if ('wakeLock' in navigator) { try { await navigator.wakeLock.request('screen'); } catch (e) {} }
+        // よく使う四国めたん音声をバックグラウンドで先読み
+        ['event_start_1m','event_start','ctrl_end_5m','event_end_1m','event_end','ctrl_cat_4w','ctrl_cat_kart','ctrl_cat_nandemo'].forEach(k => {
+          loadMetanBuffer(k).catch(() => {});
+        });
       } catch (e) {}
       document.getElementById('unlock-banner').classList.add('hidden');
     }
     function toggleMute() {
       isMuted = !isMuted;
-      if (isMuted && 'speechSynthesis' in window) speechSynthesis.cancel();
+      if (isMuted) {
+        stopMetanPlayback();
+        if ('speechSynthesis' in window) speechSynthesis.cancel();
+      }
       document.getElementById('mute-btn').className = isMuted
         ? 'px-2.5 py-1 rounded-md font-bold text-xs flex items-center gap-1 border bg-[#da3633]/15 border-[#da3633]/45 text-[#f85149]'
         : 'px-2.5 py-1 rounded-md font-bold text-xs flex items-center gap-1 border bg-[#1b1f24] hover:bg-[#262c34] border-[#30363d] text-[#3fb950]';
@@ -1463,7 +1545,7 @@
         } catch (e) { res(); }
       });
     }
-    async function triggerAnnouncement(ruleId, text) {
+    async function triggerAnnouncement(ruleId, text, spokenCat = '') {
       if (isMuted) return;
       await playChime();
       if (isMuted) return;
@@ -1472,6 +1554,8 @@
         const a = new Audio(url); a.onended = () => URL.revokeObjectURL(url);
         a.play().catch(() => speakTTS(text)); return;
       }
+      const metanKeys = resolveMetanKeys(ruleId, spokenCat);
+      if (metanKeys && await playMetanSequence(metanKeys)) return;
       speakTTS(text);
     }
     function speakTTS(text) {
@@ -1807,7 +1891,10 @@
     }
     async function uploadRuleVoice(id, f) { if (!f) return; await saveVoiceToDB(id, f); renderVoiceConfigModal(); }
     async function removeRuleVoice(id) { await deleteVoiceFromDB(id); renderVoiceConfigModal(); }
-    function testPlayRule(i) { triggerAnnouncement(announcementRules[i].id, String(announcementRules[i].template||'').replace(/\{種別\}/g, operationMode==='event'?'A':'4輪')); }
+    function testPlayRule(i) {
+      const sampleCat = operationMode === 'event' ? 'A' : '4輪';
+      triggerAnnouncement(announcementRules[i].id, String(announcementRules[i].template||'').replace(/\{種別\}/g, sampleCat), sampleCat);
+    }
     function addCategoryRow() { categoryConfig.push({ match: '新規種別', spoken: '新規', mode: 'all' }); renderVoiceConfigModal(); }
     function saveVoiceAndCategoryConfig() { localStorage.setItem(K.rules, JSON.stringify(announcementRules)); localStorage.setItem(K.cats, JSON.stringify(categoryConfig)); recalcNotifiedFlags(); closeModal('voice-modal'); }
     function resetVoiceConfigToDefault() { announcementRules = JSON.parse(JSON.stringify(DEFAULT_RULES)); categoryConfig = JSON.parse(JSON.stringify(DEFAULT_CATS)); saveVoiceAndCategoryConfig(); renderVoiceConfigModal(); }

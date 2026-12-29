@@ -494,6 +494,101 @@
       "file": "m_59.mp3",
       "durationMs": 1248,
       "bytes": 10368
+    },
+    "ctrl_end_5m": {
+      "file": "ctrl_end_5m.mp3",
+      "durationMs": 2411,
+      "bytes": 19776
+    },
+    "ctrl_cat_4w": {
+      "file": "ctrl_cat_4w.mp3",
+      "durationMs": 896,
+      "bytes": 7680
+    },
+    "ctrl_cat_kart": {
+      "file": "ctrl_cat_kart.mp3",
+      "durationMs": 843,
+      "bytes": 7296
+    },
+    "ctrl_cat_kashikiri": {
+      "file": "ctrl_cat_kashikiri.mp3",
+      "durationMs": 971,
+      "bytes": 8256
+    },
+    "ctrl_cat_nandemo": {
+      "file": "ctrl_cat_nandemo.mp3",
+      "durationMs": 928,
+      "bytes": 7872
+    },
+    "ctrl_cat_moskin": {
+      "file": "ctrl_cat_moskin.mp3",
+      "durationMs": 960,
+      "bytes": 8064
+    },
+    "ctrl_grp_A": {
+      "file": "ctrl_grp_A.mp3",
+      "durationMs": 683,
+      "bytes": 5952
+    },
+    "ctrl_grp_B": {
+      "file": "ctrl_grp_B.mp3",
+      "durationMs": 693,
+      "bytes": 5952
+    },
+    "ctrl_grp_C": {
+      "file": "ctrl_grp_C.mp3",
+      "durationMs": 725,
+      "bytes": 6336
+    },
+    "ctrl_grp_D": {
+      "file": "ctrl_grp_D.mp3",
+      "durationMs": 693,
+      "bytes": 5952
+    },
+    "ctrl_grp_E": {
+      "file": "ctrl_grp_E.mp3",
+      "durationMs": 693,
+      "bytes": 5952
+    },
+    "ctrl_grp_F": {
+      "file": "ctrl_grp_F.mp3",
+      "durationMs": 725,
+      "bytes": 6336
+    },
+    "ctrl_grp_shokyu": {
+      "file": "ctrl_grp_shokyu.mp3",
+      "durationMs": 907,
+      "bytes": 7680
+    },
+    "ctrl_grp_chukyu": {
+      "file": "ctrl_grp_chukyu.mp3",
+      "durationMs": 1003,
+      "bytes": 8448
+    },
+    "ctrl_grp_jokyu": {
+      "file": "ctrl_grp_jokyu.mp3",
+      "durationMs": 971,
+      "bytes": 8256
+    },
+    "ctrl_rk_first_1m": {
+      "file": "ctrl_rk_first_1m.mp3",
+      "durationMs": 3659,
+      "bytes": 29760
+    },
+    "ctrl_rk_first_end": {
+      "file": "ctrl_rk_first_end.mp3",
+      "durationMs": 2987,
+      "bytes": 24384
+    },
+    "ctrl_rk_second_1m": {
+      "file": "ctrl_rk_second_1m.mp3",
+      "durationMs": 3659,
+      "bytes": 29760
+    },
+    "ctrl_rk_second_end": {
+      "file": "ctrl_rk_second_end.mp3",
+      "durationMs": 2987,
+      "bytes": 24384
     }
   }
 }
