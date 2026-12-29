@@ -21,9 +21,10 @@
 
   const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbytQkJVUbvZRZ4COga-OvOxA_eN1dQ_tyAREIpnJu2KsQZrxCZBueD8n29F5R7SA3AYSw/exec';
   const NON_RUN_KW = ['ゲート', '入場', '受付', '開会', '説明', 'ドラミ', 'ブリーフィング', '準備', '休憩', '昼食', 'お昼', '片付け', '回収', '閉会', '表彰'];
-  const GAP_BODY_TO_ENDTIME_MS = 350;
-  const GAP_ENDTIME_TO_CLOSING_MS = 380;
-  const GAP_FALLBACK_PART_MS = 30;
+  const GAP_BODY_TO_ENDTIME_MS = 750;
+  const GAP_ENDTIME_TO_CLOSING_MIN_MS = 600;
+  const GAP_FALLBACK_PART_MS = 40;
+  const START_LEAD_MS = 60000; // 必ず開始ちょうど1分前にアナウンス開始！
   const SYNC_INTERVAL_MS = 10000;
 
   let mode = 'normal'; // 'normal' | 'event'
@@ -114,7 +115,8 @@
     if (!audioCtx || !manifest || !manifest.clips[key]) return null;
     if (audioBufferCache.has(key)) return audioBufferCache.get(key);
     const file = manifest.clips[key].file;
-    const resp = await fetch(`./pa-audio/${file}`);
+    const ver = encodeURIComponent(manifest.version || '1.1');
+    const resp = await fetch(`./pa-audio/${file}?v=${ver}`);
     const arr = await resp.arrayBuffer();
     const decoded = await audioCtx.decodeAudioData(arr);
     audioBufferCache.set(key, decoded);
@@ -153,11 +155,18 @@
       const durMin = Math.max(1, timeStrToMin(slot.end) - timeStrToMin(slot.start));
       const bodyKey = durMin === 20 ? 'normal_start_20m' : 'normal_start_var';
       const endClips = buildEndTimeClips(slot.end);
-      if (endClips.length) endClips[endClips.length - 1].gapAfterMs = GAP_ENDTIME_TO_CLOSING_MS;
-      return [
+      const headSeq = [
         { key: 'chime', gapAfterMs: 0 },
         { key: bodyKey, gapAfterMs: GAP_BODY_TO_ENDTIME_MS },
-        ...endClips,
+        ...endClips
+      ];
+      // ★ 開始1分前(60秒前)から再生開始し、「それでは、走行を開始します。」が開始時刻ジャスト(60秒時点)に言い終わるよう直前の間を自動計算！
+      const headMs = calcSequenceDurationMs(headSeq);
+      const closingMs = calcSequenceDurationMs([{ key: 'closing_start', gapAfterMs: 0 }]);
+      const dynamicClosingGap = Math.max(GAP_ENDTIME_TO_CLOSING_MIN_MS, START_LEAD_MS - headMs - closingMs);
+      if (headSeq.length) headSeq[headSeq.length - 1].gapAfterMs = dynamicClosingGap;
+      return [
+        ...headSeq,
         { key: 'closing_start', gapAfterMs: 0 }
       ];
     }
@@ -402,6 +411,8 @@
     if (mode === 'normal') {
       const startSeq = buildCueSequence('normal_start', slot);
       const startDurMs = calcSequenceDurationMs(startSeq);
+      const startFireMs = startMs - Math.max(START_LEAD_MS, startDurMs); // ★ 必ず開始1分前ジャストから開始（60秒ジャストで終了）
+      const closingGapSec = startSeq.length >= 2 ? ((startSeq[startSeq.length - 2].gapAfterMs || 0) / 1000).toFixed(1) : '0.0';
       const rem5Seq = buildCueSequence('normal_5m', slot);
       const endSeq = buildCueSequence('normal_end', slot);
       return [
@@ -409,13 +420,13 @@
           id: `${slot.key}_start_${slot.start}_${slot.end}`,
           type: 'normal_start',
           slot,
-          fireAtMs: startMs - startDurMs, // ★ 開始時刻ジャストに言い終わる時刻！
+          fireAtMs: startFireMs,
           targetFinishMs: startMs,
           durationMs: startDurMs,
           seq: startSeq,
-          shortLabel: `開始前(${fmtHMS(new Date(startMs - startDurMs))})`,
-          title: `${slot.group}【${slot.session}】開始前アナウンス`,
-          sub: `終了時刻「${slot.end}」読み上げ＋${slot.start}ジャストに「それでは、走行を開始します。」終了（尺 ${(startDurMs / 1000).toFixed(1)}秒）`
+          shortLabel: `開始1分前(${fmtHMS(new Date(startFireMs))})`,
+          title: `${slot.group}【${slot.session}】開始1分前アナウンス`,
+          sub: `1分前ジャスト開始→終了時刻「${slot.end}」→間${closingGapSec}秒→${slot.start}ジャストに「それでは、走行を開始します。」終了`
         },
         {
           id: `${slot.key}_5m_${slot.end}`,

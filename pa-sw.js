@@ -1,11 +1,11 @@
-const CACHE_NAME = 'circuit-pa-audio-v1';
+const CACHE_NAME = 'circuit-pa-audio-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
       try {
-        await cache.addAll(['./pa.html', './pa-app.js?v=1.0', './pa-manifest.json', './pa-audio/manifest.json']);
+        await cache.addAll(['./pa.html', './pa-app.js?v=1.1', './pa-manifest.json', './pa-audio/manifest.json']);
       } catch (e) {}
     })
   );
