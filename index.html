@@ -1434,11 +1434,11 @@
 
     // ===== 音声・チャイム（VOICEVOX:四国めたん内蔵＋カスタム音源対応） =====
     const METAN_RULE_MAP = {
-      before_start_1m: 'event_start_1m',
-      start: 'event_start',
+      before_start_1m: 'ctrl_start_1m',
+      start: 'ctrl_start',
       before_end_5m: 'ctrl_end_5m',
-      before_end_1m: 'event_end_1m',
-      end: 'event_end'
+      before_end_1m: 'ctrl_end_1m',
+      end: 'ctrl_end'
     };
     const METAN_CAT_MAP = {
       '4輪': 'ctrl_cat_4w', '４輪': 'ctrl_cat_4w',
@@ -1465,7 +1465,7 @@
     async function loadMetanBuffer(key) {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (metanBufCache.has(key)) return metanBufCache.get(key);
-      const r = await fetch(`./pa-audio/${key}.mp3`);
+      const r = await fetch(`./pa-audio/${key}.mp3?v=ctrl2`);
       if (!r.ok) throw new Error('Audio fetch failed: ' + key);
       const buf = await audioCtx.decodeAudioData(await r.arrayBuffer());
       metanBufCache.set(key, buf);
@@ -1513,7 +1513,7 @@
         if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(''); u.volume = 0; speechSynthesis.speak(u); }
         if ('wakeLock' in navigator) { try { await navigator.wakeLock.request('screen'); } catch (e) {} }
         // よく使う四国めたん音声をバックグラウンドで先読み
-        ['event_start_1m','event_start','ctrl_end_5m','event_end_1m','event_end','ctrl_cat_4w','ctrl_cat_kart','ctrl_cat_nandemo'].forEach(k => {
+        ['ctrl_start_1m','ctrl_start','ctrl_end_5m','ctrl_end_1m','ctrl_end','ctrl_cat_4w','ctrl_cat_kart','ctrl_cat_nandemo'].forEach(k => {
           loadMetanBuffer(k).catch(() => {});
         });
       } catch (e) {}

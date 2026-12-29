@@ -497,98 +497,118 @@
     },
     "ctrl_end_5m": {
       "file": "ctrl_end_5m.mp3",
-      "durationMs": 2635,
-      "bytes": 21504
+      "durationMs": 2411,
+      "bytes": 19776
     },
     "ctrl_cat_4w": {
       "file": "ctrl_cat_4w.mp3",
-      "durationMs": 1099,
-      "bytes": 9216
-    },
-    "ctrl_cat_kart": {
-      "file": "ctrl_cat_kart.mp3",
-      "durationMs": 1045,
-      "bytes": 8832
-    },
-    "ctrl_cat_kashikiri": {
-      "file": "ctrl_cat_kashikiri.mp3",
-      "durationMs": 1173,
-      "bytes": 9792
-    },
-    "ctrl_cat_nandemo": {
-      "file": "ctrl_cat_nandemo.mp3",
-      "durationMs": 1141,
-      "bytes": 9600
-    },
-    "ctrl_cat_moskin": {
-      "file": "ctrl_cat_moskin.mp3",
-      "durationMs": 1173,
-      "bytes": 9792
-    },
-    "ctrl_grp_A": {
-      "file": "ctrl_grp_A.mp3",
-      "durationMs": 875,
-      "bytes": 7488
-    },
-    "ctrl_grp_B": {
-      "file": "ctrl_grp_B.mp3",
-      "durationMs": 885,
-      "bytes": 7488
-    },
-    "ctrl_grp_C": {
-      "file": "ctrl_grp_C.mp3",
-      "durationMs": 928,
-      "bytes": 7872
-    },
-    "ctrl_grp_D": {
-      "file": "ctrl_grp_D.mp3",
       "durationMs": 896,
       "bytes": 7680
     },
-    "ctrl_grp_E": {
-      "file": "ctrl_grp_E.mp3",
-      "durationMs": 875,
-      "bytes": 7488
+    "ctrl_cat_kart": {
+      "file": "ctrl_cat_kart.mp3",
+      "durationMs": 843,
+      "bytes": 7296
     },
-    "ctrl_grp_F": {
-      "file": "ctrl_grp_F.mp3",
+    "ctrl_cat_kashikiri": {
+      "file": "ctrl_cat_kashikiri.mp3",
+      "durationMs": 971,
+      "bytes": 8256
+    },
+    "ctrl_cat_nandemo": {
+      "file": "ctrl_cat_nandemo.mp3",
       "durationMs": 928,
       "bytes": 7872
     },
+    "ctrl_cat_moskin": {
+      "file": "ctrl_cat_moskin.mp3",
+      "durationMs": 960,
+      "bytes": 8064
+    },
+    "ctrl_grp_A": {
+      "file": "ctrl_grp_A.mp3",
+      "durationMs": 683,
+      "bytes": 5952
+    },
+    "ctrl_grp_B": {
+      "file": "ctrl_grp_B.mp3",
+      "durationMs": 693,
+      "bytes": 5952
+    },
+    "ctrl_grp_C": {
+      "file": "ctrl_grp_C.mp3",
+      "durationMs": 725,
+      "bytes": 6336
+    },
+    "ctrl_grp_D": {
+      "file": "ctrl_grp_D.mp3",
+      "durationMs": 693,
+      "bytes": 5952
+    },
+    "ctrl_grp_E": {
+      "file": "ctrl_grp_E.mp3",
+      "durationMs": 693,
+      "bytes": 5952
+    },
+    "ctrl_grp_F": {
+      "file": "ctrl_grp_F.mp3",
+      "durationMs": 725,
+      "bytes": 6336
+    },
     "ctrl_grp_shokyu": {
       "file": "ctrl_grp_shokyu.mp3",
-      "durationMs": 1099,
-      "bytes": 9216
+      "durationMs": 907,
+      "bytes": 7680
     },
     "ctrl_grp_chukyu": {
       "file": "ctrl_grp_chukyu.mp3",
-      "durationMs": 1216,
-      "bytes": 10176
+      "durationMs": 1003,
+      "bytes": 8448
     },
     "ctrl_grp_jokyu": {
       "file": "ctrl_grp_jokyu.mp3",
-      "durationMs": 1184,
-      "bytes": 9984
+      "durationMs": 971,
+      "bytes": 8256
     },
     "ctrl_rk_first_1m": {
       "file": "ctrl_rk_first_1m.mp3",
-      "durationMs": 4672,
-      "bytes": 37824
+      "durationMs": 3659,
+      "bytes": 29760
     },
     "ctrl_rk_first_end": {
       "file": "ctrl_rk_first_end.mp3",
-      "durationMs": 3328,
-      "bytes": 27072
+      "durationMs": 2987,
+      "bytes": 24384
     },
     "ctrl_rk_second_1m": {
       "file": "ctrl_rk_second_1m.mp3",
-      "durationMs": 4640,
-      "bytes": 37632
+      "durationMs": 3659,
+      "bytes": 29760
     },
     "ctrl_rk_second_end": {
       "file": "ctrl_rk_second_end.mp3",
-      "durationMs": 3296,
-      "bytes": 26880
+      "durationMs": 2987,
+      "bytes": 24384
+    },
+    "ctrl_start_1m": {
+      "file": "ctrl_start_1m.mp3",
+      "durationMs": 2571,
+      "bytes": 21120
+    },
+    "ctrl_start": {
+      "file": "ctrl_start.mp3",
+      "durationMs": 1280,
+      "bytes": 10752
+    },
+    "ctrl_end_1m": {
+      "file": "ctrl_end_1m.mp3",
+      "durationMs": 2667,
+      "bytes": 21888
+    },
+    "ctrl_end": {
+      "file": "ctrl_end.mp3",
+      "durationMs": 1397,
+      "bytes": 11712
     }
   }
 }
