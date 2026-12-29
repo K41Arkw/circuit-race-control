@@ -832,12 +832,13 @@
     return base;
   }
 
-  function getCurrentStartSlotNo(now) {
+  function getCurrentStartSlotNo(now, leadMin = 0) {
     const mins = now.getHours() * 60 + now.getMinutes();
     if (mins >= 16 * 60 + 40) return 17;
     let startNo = 1;
     for (const def of DEFAULT_SLOT_DEFS) {
-      if (mins >= def.switchMin) startNo = def.no;
+      const thresh = def.no === 1 ? def.switchMin : (def.switchMin - leadMin);
+      if (mins >= thresh) startNo = def.no;
     }
     return startNo;
   }
@@ -908,7 +909,7 @@
     }
 
     const now = getMonitorNow();
-    const startNo = getCurrentStartSlotNo(now);
+    const startNo = getCurrentStartSlotNo(now, 1);
     lastMonitorStartNo = startNo;
     const threeSlots = [0, 1, 2].map(offset => v2State.slots.find(s => s.no === startNo + offset) || null);
     const curSlot = threeSlots[0];
@@ -1274,7 +1275,7 @@
     if (!root) return;
 
     const now = getMonitorNow();
-    const startNo = getCurrentStartSlotNo(now);
+    const startNo = getCurrentStartSlotNo(now, 0);
     lastMonitorStartNo = startNo;
     const threeSlots = [0, 1, 2].map(offset => v2State.slots.find(s => s.no === startNo + offset) || null);
 
@@ -1368,7 +1369,7 @@
     lastCountdownSec = sec;
 
     const mNow = getMonitorNow();
-    const startNo = getCurrentStartSlotNo(mNow);
+    const startNo = getCurrentStartSlotNo(mNow, activeView === 'center' ? 1 : 0);
     if (lastMonitorStartNo !== -1 && startNo !== lastMonitorStartNo) {
       lastMonitorStartNo = startNo;
       renderActiveView();
