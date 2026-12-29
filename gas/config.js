@@ -6,8 +6,9 @@ const SH_LOG     = '受付ログ';
 const SH_STATUS  = '枠ステータス';
 const SH_SUMMARY = '総合';
 const SH_EVENT   = '走行会';
-const SH_PRESETS = '走行会プリセット';
-const SH_ARCHIVE = '月別実績ログ';
+const SH_PRESETS  = '走行会プリセット';
+const SH_ARCHIVE  = '月別実績ログ';
+const SH_FEEDBACK = 'ご意見・要望';
 
 const PROP_PASSCODE   = 'STAFF_PASSCODE';
 const PROP_WEBHOOK    = 'DISCORD_WEBHOOK_URL';
@@ -54,6 +55,8 @@ const ARCHIVE_HEADERS = [
   '日付', '曜日', '総エントリー数', '4輪台数', 'MOSKIN台数', 'なんでも台数',
   '貸切人数', '持込カート人数', 'RK前半延べ', 'RK後半延べ', '新規合計', '計測器延べ'
 ];
+
+const FEEDBACK_HEADERS = ['日時', '内容'];
 
 function getSlotDefByNo_(no) {
   const n = Number(no);

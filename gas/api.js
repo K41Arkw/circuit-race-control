@@ -81,6 +81,11 @@ function doPost(e) {
   const action = String(body.action || '').trim();
   if (!action) return createJsonOutput_({ ok: false, error: 'action が指定されていません' });
 
+  // ご意見・ご要望（PIN不要・通知なし・日時と内容の2列のみ保存）
+  if (action === 'submitFeedback') {
+    return createJsonOutput_(handleSubmitFeedback_(body.message));
+  }
+
   // パスコード認証チェック
   const configuredPin = getStaffPasscode_();
   if (!configuredPin) {
@@ -432,6 +437,48 @@ function createGasRawResponse_(e, jsonStr) {
     return ContentService.createTextOutput(e.parameter.callback + '(' + jsonStr + ')').setMimeType(ContentService.MimeType.JAVASCRIPT);
   }
   return ContentService.createTextOutput(jsonStr).setMimeType(ContentService.MimeType.JSON);
+}
+
+function handleSubmitFeedback_(rawMessage) {
+  const message = String(rawMessage === null || rawMessage === undefined ? '' : rawMessage).trim();
+  if (!message) {
+    return { ok: false, error: 'ご意見・ご要望の内容を入力してください' };
+  }
+  const trimmed = message.length > 2000 ? message.slice(0, 2000) : message;
+
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(10000);
+  } catch (err) {
+    return { ok: false, error: '混み合っています。数秒後にもう一度送信してください。' };
+  }
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sh = ss.getSheetByName(SH_FEEDBACK);
+    if (!sh) {
+      sh = ss.insertSheet(SH_FEEDBACK);
+    }
+    if (sh.getLastRow() === 0) {
+      sh.getRange(1, 1, 1, FEEDBACK_HEADERS.length).setValues([FEEDBACK_HEADERS]);
+      styleHeaderRow_(sh, FEEDBACK_HEADERS.length, '#1e293b', '#ffffff');
+      sh.setFrozenRows(1);
+      sh.setColumnWidth(1, 160);
+      sh.setColumnWidth(2, 640);
+    }
+    const savedAt = formatNow_(ss, 'yyyy/MM/dd HH:mm');
+    const nextRow = Math.max(2, sh.getLastRow() + 1);
+    sh.getRange(nextRow, 1, 1, 2).setValues([[savedAt, trimmed]]);
+    sh.getRange(nextRow, 1).setNumberFormat('@').setVerticalAlignment('top');
+    sh.getRange(nextRow, 2).setWrap(true).setVerticalAlignment('top');
+    SpreadsheetApp.flush();
+    return { ok: true, action: 'submitFeedback', savedAt: savedAt };
+  } catch (err) {
+    console.error(err);
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function createJsonOutput_(obj) {

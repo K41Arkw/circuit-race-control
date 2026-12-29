@@ -2094,6 +2094,49 @@
     return mutationEpoch;
   }
 
+  // ===== ご意見・ご要望（PIN不要・日時と内容の2列のみ保存） =====
+  function openFeedbackModal() {
+    const ta = document.getElementById('feedback-message');
+    if (ta) ta.value = '';
+    const btn = document.getElementById('feedback-submit-btn');
+    if (btn) { btn.disabled = false; btn.textContent = '送信する'; }
+    openModal('feedback-modal');
+    if (ta) setTimeout(() => ta.focus(), 50);
+  }
+
+  async function submitFeedback() {
+    const ta = document.getElementById('feedback-message');
+    const btn = document.getElementById('feedback-submit-btn');
+    const message = ta ? ta.value.trim() : '';
+    if (!message) {
+      showToast('内容を入力してください', 'warn');
+      if (ta) ta.focus();
+      return;
+    }
+    const url = getGasUrl();
+    if (!url) {
+      showToast('GAS URLが未設定のため送信できません', 'error');
+      return;
+    }
+    if (btn) { btn.disabled = true; btn.textContent = '送信中...'; }
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'submitFeedback', message })
+      });
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || '送信に失敗しました');
+      closeModal('feedback-modal');
+      if (ta) ta.value = '';
+      showToast('ご意見・ご要望を送信しました！ありがとうございます', 'ok');
+    } catch (err) {
+      showToast('送信エラー: ' + (err.message || err), 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '送信する'; }
+    }
+  }
+
   window.V2 = {
     switchAppView,
     onOperationModeChanged,
@@ -2143,6 +2186,8 @@
     setEventPreviewChecks,
     addEventPreviewRow,
     removeEventPreviewRow,
-    saveEventImportToSheet
+    saveEventImportToSheet,
+    openFeedbackModal,
+    submitFeedback
   };
 })();

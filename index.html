@@ -102,6 +102,7 @@
       <button onclick="openModal('voice-modal')" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] px-2.5 py-1 rounded-md text-xs font-bold text-[#c9d1d9]">🎙️ 音声</button>
       <button onclick="openModal('schedule-modal')" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] px-2.5 py-1 rounded-md text-xs font-bold text-[#c9d1d9]">📋 枠/連携</button>
       <button onclick="V2.openQrModal()" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] px-2.5 py-1 rounded-md text-xs font-bold text-[#58a6ff]">📱 スマホ</button>
+      <button onclick="V2.openFeedbackModal()" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] px-2.5 py-1 rounded-md text-xs font-bold text-[#c9d1d9]">💬 要望</button>
       <button onclick="V2.hardReloadApp()" title="キャッシュを回避して最新版を再読み込み" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] px-2 py-1 rounded-md text-xs font-bold text-[#8b949e] hover:text-[#e6edf3]">↻</button>
     </div>
   </header>
@@ -249,6 +250,26 @@
 
   <!-- トースト通知 -->
   <div id="v2-toast" class="hidden"></div>
+
+  <!-- モーダル4-C: ご意見・ご要望モーダル（PIN不要・日時と内容のみ保存） -->
+  <div id="feedback-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-3 z-50">
+    <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-lg w-full flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[#2d333b] px-5 py-3.5">
+        <div>
+          <h2 class="text-base md:text-lg font-black text-[#f0f6fc]">💬 ご意見・ご要望</h2>
+          <p class="text-xs text-[#8b949e] mt-0.5">改善してほしい点や使いにくいところを気軽に送ってください（PIN不要）</p>
+        </div>
+        <button onclick="closeModal('feedback-modal')" class="text-[#8b949e] hover:text-[#e6edf3] text-xl font-bold px-2">✕</button>
+      </div>
+      <div class="p-4 md:p-5 space-y-3">
+        <textarea id="feedback-message" rows="5" maxlength="2000" placeholder="例：〇〇のボタンが押しにくい、〇〇の文字を大きくしてほしい、こんな機能がほしい 等" class="w-full bg-[#121417] border border-[#30363d] focus:border-[#58a6ff] focus:outline-none rounded-lg px-3 py-2.5 text-sm text-[#f0f6fc] placeholder-[#6e7681] resize-y"></textarea>
+        <div class="flex items-center justify-end gap-2">
+          <button type="button" onclick="closeModal('feedback-modal')" class="px-4 py-2 rounded-lg bg-[#232830] hover:bg-[#30363d] text-xs md:text-sm font-bold text-[#c9d1d9]">キャンセル</button>
+          <button type="button" id="feedback-submit-btn" onclick="V2.submitFeedback()" class="px-5 py-2 rounded-lg bg-[#2f81f7] hover:bg-[#388bfd] active:scale-95 text-xs md:text-sm font-black text-white">送信する</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- モーダル4-B: 枠の受付履歴・編集モーダル（過去の入力履歴一覧） -->
   <div id="slot-history-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-3 z-50">
@@ -1937,6 +1958,6 @@
     }
     const escapeHtml = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   </script>
-  <script src="./app-views.js?v=2.16"></script>
+  <script src="./app-views.js?v=2.17"></script>
 </body>
 </html>
