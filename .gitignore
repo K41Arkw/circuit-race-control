@@ -7,3 +7,6 @@ capacitor-app/node_modules/
 capacitor-app/android/app/build/
 capacitor-app/android/.gradle/
 capacitor-app/android/local.properties
+capacitor-pa-app/node_modules/
+capacitor-pa-app/www/
+capacitor-pa-app/android/

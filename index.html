@@ -229,13 +229,13 @@
     <div class="flex flex-wrap items-center gap-1.5">
       <div class="flex items-center bg-[#121417] border border-[#2d333b] rounded-lg p-1 gap-1">
         <span class="text-[11px] font-bold text-[#8b949e] px-1.5">この枠</span>
-        <button onclick="shiftCurrentSlot(-1)" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] active:scale-95 px-2.5 py-1 rounded text-xs font-bold text-[#e6edf3]">-1分</button>
-        <button onclick="shiftCurrentSlot(1)" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] active:scale-95 px-2.5 py-1 rounded text-xs font-bold text-[#e6edf3]">+1分</button>
+        <button onclick="shiftCurrentSlot(-1)" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] active:scale-95 px-2.5 py-1 rounded text-xs font-bold text-[#e6edf3]">◀ 1分早める</button>
+        <button onclick="shiftCurrentSlot(1)" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] active:scale-95 px-2.5 py-1 rounded text-xs font-bold text-[#e6edf3]">1分遅らせる ▶</button>
       </div>
       <div class="flex items-center bg-[#121417] border border-[#2d333b] rounded-lg p-1 gap-1">
         <span class="text-[11px] font-bold text-[#8b949e] px-1.5">全体</span>
-        <button onclick="shiftAllSlots(-1)" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] active:scale-95 px-2.5 py-1 rounded text-xs font-bold text-[#e6edf3]">-1分</button>
-        <button onclick="shiftAllSlots(1)" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] active:scale-95 px-2.5 py-1 rounded text-xs font-bold text-[#e6edf3]">+1分</button>
+        <button onclick="shiftAllSlots(-1)" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] active:scale-95 px-2.5 py-1 rounded text-xs font-bold text-[#e6edf3]">◀ 1分早める</button>
+        <button onclick="shiftAllSlots(1)" class="bg-[#1b1f24] hover:bg-[#262c34] border border-[#30363d] active:scale-95 px-2.5 py-1 rounded text-xs font-bold text-[#e6edf3]">1分遅らせる ▶</button>
       </div>
       <button id="reset-shift-btn" onclick="resetSlotShifts()" class="bg-[#1b1f24] hover:bg-[#262c34] active:scale-95 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-[#30363d] text-[#c9d1d9] transition">↺ リセット</button>
       <button id="footer-sync-btn" onclick="syncFromGasNow(true, true)" class="bg-[#2f81f7] hover:bg-[#388bfd] active:scale-95 px-3 py-1.5 rounded-lg text-xs font-bold text-white">🔄 同期</button>
@@ -248,6 +248,24 @@
 
   <!-- トースト通知 -->
   <div id="v2-toast" class="hidden"></div>
+
+  <!-- モーダル4-B: 枠の受付履歴・編集モーダル（過去の入力履歴一覧） -->
+  <div id="slot-history-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-3 z-50">
+    <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl max-w-2xl w-full max-h-[90dvh] flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[#2d333b] px-5 py-3.5 gap-2">
+        <div class="min-w-0">
+          <h2 id="slot-history-title" class="text-lg font-black text-[#f0f6fc] truncate">受付履歴・編集</h2>
+          <div id="slot-history-summary" class="text-xs font-bold text-[#8b949e] mt-0.5"></div>
+        </div>
+        <button onclick="closeModal('slot-history-modal')" class="text-[#8b949e] hover:text-[#e6edf3] text-xl font-bold px-2 shrink-0">✕</button>
+      </div>
+      <div id="slot-history-list" class="p-4 overflow-y-auto space-y-2.5 flex-1"></div>
+      <div class="border-t border-[#2d333b] px-5 py-3 flex items-center justify-between gap-2">
+        <button id="slot-history-add-btn" class="px-4 py-2 rounded-lg bg-[#2f81f7] hover:bg-[#388bfd] text-sm font-bold text-white">＋ この枠に新規受付を追加</button>
+        <button onclick="closeModal('slot-history-modal')" class="px-4 py-2 rounded-lg bg-[#232830] hover:bg-[#30363d] text-sm font-bold text-[#c9d1d9]">閉じる</button>
+      </div>
+    </div>
+  </div>
 
   <!-- モーダル4: 受付入力・編集モーダル -->
   <div id="entry-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-3 z-50">
@@ -516,11 +534,12 @@
       </div>
 
       <div class="space-y-1.5">
-        <div class="text-xs font-bold text-[#8b949e]">スマホで開く初期画面を選択</div>
-        <div class="grid grid-cols-3 gap-1.5">
+        <div class="text-xs font-bold text-[#8b949e]">スマホで開く画面を選択</div>
+        <div class="grid grid-cols-2 gap-1.5">
           <button type="button" id="qr-role-center" onclick="V2.setQrRole('center')" class="px-2 py-2 rounded-lg text-xs font-bold bg-[#2f81f7] text-white">🖥️ センター</button>
           <button type="button" id="qr-role-reception" onclick="V2.setQrRole('reception')" class="px-2 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">📝 受付</button>
           <button type="button" id="qr-role-kart" onclick="V2.setQrRole('kart')" class="px-2 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">🏎️ カート小屋</button>
+          <button type="button" id="qr-role-pa" onclick="V2.setQrRole('pa')" class="px-2 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">📢 自動アナウンス(PA)</button>
         </div>
       </div>
 
@@ -1332,7 +1351,7 @@
 
       if (cur.manualShift && cur.origStart) {
         const dMin = timeStrToMin(cur.start) - timeStrToMin(cur.origStart);
-        setTxt(sNote, `⏱️ ${dMin >= 0 ? '+' : ''}${dMin}分ずらし中`);
+        setTxt(sNote, `⏱️ ${dMin > 0 ? `${dMin}分遅らせ中` : `${Math.abs(dMin)}分早め中`}`);
         setHidden(sNote, false);
       } else {
         setHidden(sNote, true);
@@ -1400,9 +1419,9 @@
             + `<span class="inline-flex items-baseline gap-1 px-2 py-0.5 rounded-md bg-[#d29922]/20 border border-[#e3b341]/55 text-[#f2cc60] text-xs font-bold">後半<strong class="tabular-timer text-xl md:text-2xl font-black text-[#f0f6fc] leading-none">${target.rk2 || 0}</strong><span class="text-[11px]">名</span></span>`
             + `</span>`
           : '';
-        const html = (target.count > 0 || !hasRk ? `<span>台数:<strong class="text-amber-300 text-sm md:text-base">${target.count || 0}</strong></span>` : '')
-          + (target.transponder ? `<span>/ 計測:<strong class="text-sky-300 text-sm">${target.transponder}</strong></span>` : '')
-          + (target.newEntry ? `<span>/ 新規:<strong class="text-rose-300 text-sm">${target.newEntry}</strong></span>` : '')
+        const html = (target.count > 0 || !hasRk ? `<span class="text-xs md:text-sm text-[#c9d1d9]">台数 <strong class="tabular-timer text-xl md:text-2xl font-black text-[#f0f6fc] ml-0.5">${target.count || 0}</strong></span>` : '')
+          + (target.transponder ? `<span class="text-xs md:text-sm text-[#8b949e] ml-1">/ 計測 <strong class="tabular-timer text-lg md:text-xl font-black text-[#79c0ff] ml-0.5">${target.transponder}</strong></span>` : '')
+          + (target.newEntry ? `<span class="ml-1 px-2 py-0.5 rounded bg-[#da3633]/25 border border-[#f85149]/50 text-xs md:text-sm font-black text-[#ff7b72]">新規 ${target.newEntry}</span>` : '')
           + rkHtml;
         setHtml(el, html);
       } else {
@@ -1815,6 +1834,6 @@
     }
     const escapeHtml = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   </script>
-  <script src="./app-views.js?v=2.13"></script>
+  <script src="./app-views.js?v=2.14"></script>
 </body>
 </html>

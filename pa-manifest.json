@@ -1,0 +1,26 @@
+{
+  "name": "サーキット自動音声アナウンス (PA)",
+  "short_name": "場内アナウンス",
+  "description": "サーキット館内放送(3.5mm接続)専用の自動音声アナウンスアプリ（VOICEVOX:四国めたん）",
+  "start_url": "./pa.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#121417",
+  "theme_color": "#121417",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

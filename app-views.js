@@ -52,6 +52,7 @@
   let eventPresets = [];
   let entryModalMode = 'add';
   let editingEntryId = null;
+  let historyModalSlotNo = null;
   let isBusy = false;
   let inFlightMutations = 0;
   let mutationEpoch = 0;
@@ -416,6 +417,128 @@
     if (activeView === 'center') renderCenterSidePanel();
     else if (activeView === 'reception') renderReceptionView();
     else if (activeView === 'kart') renderKartView();
+    refreshOpenSlotHistoryModal();
+  }
+
+  /**
+   * 枠内の全受付エントリーを1つの合算サマリーに集約（計測器番号・車種備考・ゼッケン・件数）
+   */
+  function summarizeSlotDetails(slot) {
+    const entries = (slot && Array.isArray(slot.entries)) ? slot.entries : [];
+    const transponderNos = [];
+    const carNotes = [];
+    const bibNos = [];
+    const passPlans = [];
+    let passPeople = 0;
+
+    entries.forEach(e => {
+      if (e.transponderNo) {
+        String(e.transponderNo).split(/[,、\s／/]+/).map(x => x.trim()).filter(Boolean).forEach(num => transponderNos.push(num));
+      }
+      if (e.carInfo) {
+        const note = String(e.carInfo).trim();
+        if (note && !carNotes.includes(note)) carNotes.push(note);
+      }
+      if (e.bibNo) {
+        String(e.bibNo).split(/[,、\s]+/).map(x => x.trim()).filter(Boolean).forEach(b => { if (!bibNos.includes(b)) bibNos.push(b); });
+      }
+      if (e.category === '持込カート') {
+        passPeople += Number(e.count || 0);
+        if (e.passPlan && !passPlans.includes(e.passPlan)) passPlans.push(e.passPlan);
+      }
+    });
+
+    return {
+      entryCount: entries.length,
+      transponderNos,
+      carNotes,
+      bibNos,
+      passPlans,
+      passPeople
+    };
+  }
+
+  function openSlotHistoryModal(slotNo) {
+    historyModalSlotNo = Number(slotNo);
+    renderSlotHistoryModal();
+    openModal('slot-history-modal');
+  }
+
+  function refreshOpenSlotHistoryModal() {
+    const modal = document.getElementById('slot-history-modal');
+    if (modal && !modal.classList.contains('hidden') && historyModalSlotNo) {
+      renderSlotHistoryModal();
+    }
+  }
+
+  function renderSlotHistoryModal() {
+    const slot = v2State.slots.find(s => s.no === Number(historyModalSlotNo));
+    if (!slot) return;
+    const agg = summarizeSlotDetails(slot);
+    const titleEl = document.getElementById('slot-history-title');
+    const sumEl = document.getElementById('slot-history-summary');
+    const listEl = document.getElementById('slot-history-list');
+    const addBtn = document.getElementById('slot-history-add-btn');
+
+    if (titleEl) titleEl.textContent = `${slot.label}（${slot.group}） 受付履歴・編集`;
+    if (sumEl) {
+      const parts = [`種別: ${slot.session}`];
+      if (slot.count > 0) parts.push(`合計 ${slot.count}台`);
+      if (slot.transponder > 0) parts.push(`計測 ${slot.transponder}台`);
+      if (slot.newEntry > 0) parts.push(`新規 ${slot.newEntry}名`);
+      if (slot.rk1 || slot.rk2) parts.push(`RK 前半${slot.rk1}名 / 後半${slot.rk2}名`);
+      parts.push(`入力履歴 ${agg.entryCount}件`);
+      sumEl.textContent = parts.join('　|　');
+    }
+    if (addBtn) {
+      addBtn.onclick = () => {
+        closeModal('slot-history-modal');
+        openAddEntryModal(slot.no);
+      };
+    }
+
+    if (!listEl) return;
+    const entries = slot.entries || [];
+    if (!entries.length) {
+      listEl.innerHTML = `<div class="bg-[#15181d] border border-[#2d333b] rounded-xl py-8 text-center text-sm text-[#8b949e] font-bold">この枠の受付履歴はありません</div>`;
+      return;
+    }
+
+    listEl.innerHTML = entries.map((e, idx) => {
+      const qtyLabel = e.category === 'レンタルカート'
+        ? `前半 ${e.rk1 || 0}名 / 後半 ${e.rk2 || 0}名`
+        : (e.category === '持込カート' ? `1台 (${e.count}名)` : `${e.count}${e.category === '貸切' ? '名' : '台'}`);
+      const details = [];
+      if (e.passPlan) details.push(`プラン: ${e.passPlan}`);
+      if (e.transponderNo) details.push(`計測器: ${e.transponderCount > 0 ? e.transponderCount + '台 ' : ''}(${e.transponderNo})`);
+      else if (e.transponderCount > 0) details.push(`計測器: ${e.transponderCount}台`);
+      if (e.newCount > 0) details.push(`新規: ${e.newCount}名`);
+      if (e.bibNo) details.push(`ゼッケン: ${e.bibNo}`);
+      if (e.carInfo) details.push(`車種/備考: ${e.carInfo}`);
+
+      const quickPlus = (!e.isPassInherited && e.category !== 'レンタルカート' && e.category !== '持込カート')
+        ? `<button onclick="V2.quickIncrementEntry('${e.id}', ${e.baseCount || e.count})" class="px-3 py-1.5 rounded-lg bg-[#238636]/25 hover:bg-[#238636]/40 border border-[#2ea043]/50 text-xs font-black text-[#3fb950]">+1台</button>`
+        : '';
+
+      return `
+        <div class="bg-[#15181d] border border-[#2d333b] rounded-xl p-3.5 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-mono text-[#8b949e]">#${idx + 1}</span>
+              <span class="text-base font-black text-[#f0f6fc]">${esc(e.category)}</span>
+              <span class="px-2 py-0.5 rounded-md bg-[#232830] border border-[#30363d] text-sm font-black text-[#f0f6fc]">${esc(qtyLabel)}</span>
+              ${e.isPassInherited ? '<span class="px-2 py-0.5 rounded bg-[#d29922]/20 border border-[#e3b341]/40 text-[#f2cc60] text-xs font-bold">通し自動展開</span>' : ''}
+              ${e.createdAt ? `<span class="text-xs text-[#8b949e] font-mono">受付 ${esc(e.createdAt)}</span>` : ''}
+            </div>
+            <div class="flex items-center gap-1.5">
+              ${quickPlus}
+              <button onclick="closeModal('slot-history-modal'); V2.openEditEntryModal('${e.id}')" class="px-3 py-1.5 rounded-lg bg-[#232830] hover:bg-[#30363d] border border-[#3d444d] text-xs font-bold text-[#f0f6fc]">✏️ 編集</button>
+              <button onclick="V2.confirmCancelEntry('${e.id}', '${esc(slot.group)} ${esc(e.category)}')" class="px-3 py-1.5 rounded-lg bg-[#da3633]/20 hover:bg-[#da3633]/35 border border-[#f85149]/40 text-xs font-bold text-[#ff7b72]">取消</button>
+            </div>
+          </div>
+          ${details.length ? `<div class="text-sm font-bold text-[#c9d1d9] leading-relaxed">${esc(details.join('　/　'))}</div>` : ''}
+        </div>`;
+    }).join('');
   }
 
   // ===== GAS POST 通信（パスコード認証付き） =====
@@ -774,140 +897,189 @@
       const tags = ['現在枠', '次枠', 'その次'];
       if (!s) {
         return `
-          <div class="bg-[#15181d] border border-[#2d333b] rounded-lg px-3 py-2 text-xs text-[#6e7681] flex items-center justify-between">
+          <div class="bg-[#15181d] border border-[#2d333b] rounded-xl px-4 py-3 text-sm font-bold text-[#6e7681] flex items-center justify-between">
             <span>${tags[idx]}</span><span>営業終了</span>
           </div>`;
       }
       const style = CAT_STYLES[s.session] || CAT_STYLES['受付なし'];
       const cd = calcCountdownInfo(s, now);
+      const agg = summarizeSlotDetails(s);
+      const hasRk = Boolean(s.rk1 || s.rk2);
+      const isEmpty = s.session === '受付なし';
+
+      const subChips = [];
+      if (agg.transponderNos.length) {
+        const preview = agg.transponderNos.slice(0, 8).join(' ');
+        const more = agg.transponderNos.length > 8 ? ` +${agg.transponderNos.length - 8}` : '';
+        subChips.push(`<span class="font-mono text-[#79c0ff]">計: ${esc(preview + more)}</span>`);
+      }
+      if (agg.bibNos.length) subChips.push(`<span class="text-[#f2cc60]">ゼ: ${esc(agg.bibNos.join(', '))}</span>`);
+      if (agg.carNotes.length) subChips.push(`<span class="text-[#c9d1d9]">${esc(agg.carNotes.join(' / '))}</span>`);
+
       return `
-        <div class="bg-[#15181d] border border-[#2d333b] border-l-4 ${style.border} rounded-lg px-3 py-2 space-y-1.5 ${idx === 0 ? 'ring-1 ring-[#2f81f7]/60' : ''}">
+        <div class="bg-[#15181d] border border-[#30363d] border-l-4 ${style.border} rounded-xl px-3.5 py-2.5 flex flex-col justify-between gap-1.5 ${idx === 0 ? 'ring-2 ring-[#2f81f7]/75 bg-[#181d25]' : ''}">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
-              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${idx === 0 ? 'bg-[#2f81f7] text-white' : 'bg-[#232830] text-[#8b949e]'}">${tags[idx]}</span>
-              <span class="tabular-timer text-base md:text-lg font-black text-[#f0f6fc] tracking-tight">${esc(s.label)}</span>
-              <span class="text-[11px] font-bold text-[#8b949e] shrink-0">${esc(s.group)}</span>
+              <span class="text-xs font-black px-2 py-0.5 rounded shrink-0 ${idx === 0 ? 'bg-[#2f81f7] text-white' : 'bg-[#262c34] text-[#c9d1d9]'}">${tags[idx]}</span>
+              <span class="tabular-timer text-xl xl:text-2xl font-black text-[#f0f6fc] tracking-tight">${esc(s.label)}</span>
+              <span class="text-xs xl:text-sm font-bold text-[#9ea7b3] shrink-0">${esc(s.group)}</span>
             </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <span class="px-2 py-0.5 rounded text-[11px] font-bold ${style.badge}">${esc(s.session)}</span>
-              <span id="center-cd-${idx}" class="tabular-timer text-xs font-bold text-[#c9d1d9] w-12 text-right">${cd.text}</span>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="px-2.5 py-0.5 rounded-md text-xs xl:text-sm font-black ${style.badge}">${esc(s.session)}</span>
+              <span id="center-cd-${idx}" class="tabular-timer text-base xl:text-lg font-black text-[#e6edf3] min-w-[54px] text-right">${cd.text}</span>
             </div>
           </div>
-          <div class="flex items-center justify-between gap-2 text-xs">
-            <div class="flex flex-wrap items-center gap-2 text-[#8b949e]">
-              ${(s.count > 0 || !(s.rk1 || s.rk2)) ? `<span>台数 <strong class="text-[#e6edf3]">${s.count}</strong></span>` : ''}
-              ${s.transponder > 0 ? `<span>計測 <strong class="text-[#c9d1d9]">${s.transponder}</strong></span>` : ''}
-              ${s.newEntry > 0 ? `<span class="text-[#f85149] font-bold">新規 ${s.newEntry}</span>` : ''}
-              ${(s.rk1 || s.rk2) ? `
+
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2.5">
+              ${(!isEmpty && (s.count > 0 || !hasRk)) ? `<span class="text-xs xl:text-sm font-bold text-[#9ea7b3]">台数 <strong class="tabular-timer text-xl xl:text-2xl font-black text-[#f0f6fc] ml-0.5">${s.count}</strong></span>` : (isEmpty ? `<span class="text-sm font-bold text-[#6e7681]">受付なし</span>` : '')}
+              ${s.transponder > 0 ? `<span class="text-xs xl:text-sm font-bold text-[#9ea7b3]">計測 <strong class="tabular-timer text-lg xl:text-xl font-black text-[#79c0ff] ml-0.5">${s.transponder}</strong></span>` : ''}
+              ${s.newEntry > 0 ? `<span class="px-2 py-0.5 rounded-md bg-[#da3633]/25 border border-[#f85149]/55 text-xs xl:text-sm font-black text-[#ff7b72]">新規 ${s.newEntry}</span>` : ''}
+              ${hasRk ? `
                 <span class="inline-flex items-center gap-1.5">
-                  <span class="inline-flex items-baseline gap-1 px-2 py-0.5 rounded-md ${s.rk1 > 0 ? 'bg-[#2f81f7]/20 border border-[#58a6ff]/55 text-[#79c0ff]' : 'bg-[#232830] border border-[#30363d] text-[#6e7681]'} font-bold text-xs">
-                    前半 <strong class="tabular-timer text-lg md:text-2xl font-black ${s.rk1 > 0 ? 'text-[#f0f6fc]' : 'text-[#6e7681]'} leading-none">${s.rk1 || 0}</strong><span class="text-[11px]">名</span>
+                  <span class="inline-flex items-baseline gap-1 px-2.5 py-0.5 rounded-md ${s.rk1 > 0 ? 'bg-[#2f81f7]/20 border border-[#58a6ff]/60 text-[#79c0ff]' : 'bg-[#232830] border border-[#30363d] text-[#6e7681]'} font-bold text-xs xl:text-sm">
+                    前半 <strong class="tabular-timer text-xl xl:text-2xl font-black ${s.rk1 > 0 ? 'text-[#f0f6fc]' : 'text-[#6e7681]'} leading-none">${s.rk1 || 0}</strong><span class="text-xs">名</span>
                   </span>
-                  <span class="inline-flex items-baseline gap-1 px-2 py-0.5 rounded-md ${s.rk2 > 0 ? 'bg-[#d29922]/20 border border-[#e3b341]/55 text-[#f2cc60]' : 'bg-[#232830] border border-[#30363d] text-[#6e7681]'} font-bold text-xs">
-                    後半 <strong class="tabular-timer text-lg md:text-2xl font-black ${s.rk2 > 0 ? 'text-[#f0f6fc]' : 'text-[#6e7681]'} leading-none">${s.rk2 || 0}</strong><span class="text-[11px]">名</span>
+                  <span class="inline-flex items-baseline gap-1 px-2.5 py-0.5 rounded-md ${s.rk2 > 0 ? 'bg-[#d29922]/20 border border-[#e3b341]/60 text-[#f2cc60]' : 'bg-[#232830] border border-[#30363d] text-[#6e7681]'} font-bold text-xs xl:text-sm">
+                    後半 <strong class="tabular-timer text-xl xl:text-2xl font-black ${s.rk2 > 0 ? 'text-[#f0f6fc]' : 'text-[#6e7681]'} leading-none">${s.rk2 || 0}</strong><span class="text-xs">名</span>
                   </span>
                 </span>` : ''}
             </div>
-            <button onclick="V2.toggleCenterCheck(${s.no}, ${!s.checked})" class="px-2.5 py-1 rounded-md text-[11px] font-bold border transition active:scale-95 shrink-0 ${s.checked ? 'bg-[#238636]/20 border-[#2ea043]/50 text-[#3fb950]' : 'bg-[#232830] hover:bg-[#30363d] border-[#30363d] text-[#c9d1d9]'}">
+            <button onclick="V2.toggleCenterCheck(${s.no}, ${!s.checked})" class="px-3.5 py-1.5 rounded-lg text-xs xl:text-sm font-black border-2 transition active:scale-95 shrink-0 ${s.checked ? 'bg-[#238636]/30 border-[#3fb950] text-[#56d364]' : 'bg-[#262c34] hover:bg-[#30363d] border-[#6e7681] text-[#f0f6fc]'}">
               ${s.checked ? '👍 確認済' : '未確認'}
             </button>
           </div>
+
+          ${subChips.length ? `<div class="text-xs xl:text-sm font-bold truncate pt-0.5 border-t border-[#262c34] flex flex-wrap items-center gap-x-3 gap-y-0.5">${subChips.join('')}</div>` : ''}
         </div>`;
     }).join('');
 
-    const curEntriesHtml = curSlot && curSlot.entries && curSlot.entries.length
-      ? curSlot.entries.map(e => {
-          const meas = e.transponderNo
-            ? `${e.transponderCount > 0 ? e.transponderCount + '台 ' : ''}(${esc(e.transponderNo)})`
-            : (e.transponderCount > 0 ? `${e.transponderCount}台` : '-');
-          const isRkEntry = e.category === 'レンタルカート';
-          const carLine = isRkEntry
-            ? `<div class="grid grid-cols-2 gap-2 pt-1">
-                <div class="flex items-baseline justify-between px-2.5 py-1.5 rounded-lg ${e.rk1 > 0 ? 'bg-[#2f81f7]/15 border border-[#58a6ff]/50' : 'bg-[#121417] border border-[#2d333b]'}">
-                  <span class="text-xs font-bold ${e.rk1 > 0 ? 'text-[#79c0ff]' : 'text-[#6e7681]'}">前半 (RK)</span>
-                  <span class="tabular-timer text-xl md:text-2xl font-black ${e.rk1 > 0 ? 'text-[#f0f6fc]' : 'text-[#6e7681]'} leading-none">${e.rk1 || 0}<span class="text-xs font-bold ml-0.5 text-[#8b949e]">名</span></span>
-                </div>
-                <div class="flex items-baseline justify-between px-2.5 py-1.5 rounded-lg ${e.rk2 > 0 ? 'bg-[#d29922]/15 border border-[#e3b341]/50' : 'bg-[#121417] border border-[#2d333b]'}">
-                  <span class="text-xs font-bold ${e.rk2 > 0 ? 'text-[#f2cc60]' : 'text-[#6e7681]'}">後半 (RK)</span>
-                  <span class="tabular-timer text-xl md:text-2xl font-black ${e.rk2 > 0 ? 'text-[#f0f6fc]' : 'text-[#6e7681]'} leading-none">${e.rk2 || 0}<span class="text-xs font-bold ml-0.5 text-[#8b949e]">名</span></span>
-                </div>
-              </div>`
-            : ((e.newCount > 0 ? `<span class="px-1.5 py-0.5 rounded bg-[#da3633]/15 text-[#f85149] border border-[#da3633]/35 font-bold text-[10px] mr-1">新規${e.newCount}</span>` : '')
-              + esc(e.carInfo || '-'));
-          const qtyLabel = e.category === '持込カート'
-            ? `1台 (${e.count}名)`
-            : `${e.count}${e.category === 'レンタルカート' || e.category === '貸切' ? '名' : '台'}`;
-          return `
-            <div class="bg-[#15181d] border border-[#2d333b] rounded-lg px-3 py-2 space-y-1 text-xs">
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                  <span class="font-bold text-[#e6edf3]">${esc(e.category)}</span>
-                  <span class="font-bold text-[#c9d1d9]">${qtyLabel}</span>
-                  ${e.passPlan ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-[#232830] text-[#e3b341]">${esc(e.passPlan)}</span>` : ''}
-                </div>
-                <div class="flex items-center gap-2 text-[11px] text-[#8b949e]">
-                  ${meas !== '-' ? `<span>計測: <strong class="text-[#c9d1d9]">${meas}</strong></span>` : ''}
-                  ${e.bibNo ? `<span>ゼ: <strong class="text-[#e3b341]">${esc(e.bibNo)}</strong></span>` : ''}
-                </div>
-              </div>
-              <div class="text-[#c9d1d9] leading-snug">${carLine}</div>
-            </div>`;
-        }).join('')
-      : `<div class="py-4 text-center text-xs text-[#6e7681]">現在枠の登録エントリーはありません</div>`;
-
-    const passHtml = (v2State.passKarts || []).length
-      ? v2State.passKarts.map(pk => {
-          const st = getPassKartStatusForSlot(pk, startNo);
-          return `
-            <div class="flex items-center justify-between gap-2 bg-[#15181d] border border-[#2d333b] rounded-lg px-2.5 py-1.5 text-xs">
-              <div class="min-w-0 truncate">
-                <span class="font-bold text-[#e6edf3]">${esc(pk.planDisplay)}</span>
-                <span class="text-[#8b949e] ml-1.5">ゼ:${esc(pk.bibNo || '-')} / ${pk.totalCount}名</span>
-              </div>
-              <span class="px-2 py-0.5 rounded text-[10px] shrink-0 ${st.cls}">${st.text}</span>
-            </div>`;
-        }).join('')
-      : `<div class="text-[11px] text-[#6e7681]">通し利用なし</div>`;
-
-    panel.innerHTML = `
-      <div class="flex flex-col h-full gap-2.5 overflow-y-auto pr-0.5">
-        <!-- 直近3枠 -->
-        <div class="bg-[#1b1f24] border border-[#2d333b] rounded-xl p-2.5 space-y-2">
-          <div class="flex items-center justify-between gap-2 px-0.5">
-            <span class="text-xs font-bold text-[#e6edf3]">直近3枠 ＆ センター確認</span>
-            <div class="flex items-center gap-1.5">
-              ${isDemoMode ? '<span class="px-1.5 py-0.5 rounded bg-[#d29922]/15 text-[#e3b341] text-[10px] font-bold">デモ</span>' : ''}
-              <span class="text-[10px] text-[#8b949e]">${esc(v2State.updatedAt || '未同期')}</span>
+    // 現在枠の「合算詳細」カード（受付ごとに分けず、1枠の合算情報を大きく見やすく表示）
+    let curDetailHtml = `<div class="flex-1 flex items-center justify-center text-sm font-bold text-[#6e7681]">現在枠の登録エントリーはありません</div>`;
+    let curEntryCount = 0;
+    if (curSlot && (curSlot.entries && curSlot.entries.length || curSlot.session !== '受付なし')) {
+      const agg = summarizeSlotDetails(curSlot);
+      curEntryCount = agg.entryCount;
+      const curStyle = CAT_STYLES[curSlot.session] || CAT_STYLES['受付なし'];
+      const hasRk = Boolean(curSlot.rk1 || curSlot.rk2);
+      const chipsHtml = agg.transponderNos.length
+        ? `<div class="space-y-1">
+            <div class="text-xs font-bold text-[#8b949e]">計測器番号（計 ${curSlot.transponder}台）</div>
+            <div class="flex flex-wrap gap-1.5">
+              ${agg.transponderNos.map(n => `<span class="px-2.5 py-1 rounded-lg bg-[#121417] border border-[#58a6ff]/45 font-mono text-base xl:text-lg font-black text-[#79c0ff] leading-none">${esc(n)}</span>`).join('')}
             </div>
-          </div>
-          <div class="space-y-1.5">${slotRowsHtml}</div>
-        </div>
+          </div>`
+        : (curSlot.transponder > 0 ? `<div class="text-sm font-bold text-[#79c0ff]">計測器あり：合計 ${curSlot.transponder}台（番号未入力）</div>` : '');
 
-        <!-- 現在枠 登録エントリー一覧 -->
-        <div class="bg-[#1b1f24] border border-[#2d333b] rounded-xl p-2.5 space-y-2">
-          <div class="flex items-center justify-between gap-2 px-0.5">
-            <span class="text-xs font-bold text-[#e6edf3]">現在枠 車両・エントリー詳細${curSlot ? `（${esc(curSlot.label)} / ${esc(curSlot.group)}）` : ''}</span>
-            ${curSlot ? `<button onclick="V2.openAddEntryModal(${curSlot.no})" class="px-2 py-0.5 rounded-md bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-[11px] font-bold text-[#e6edf3]">＋ 追加</button>` : ''}
-          </div>
-          <div class="space-y-1.5">${curEntriesHtml}</div>
-        </div>
+      const rkBoxesHtml = hasRk
+        ? `<div class="grid grid-cols-2 gap-2.5">
+            <div class="flex items-baseline justify-between px-3.5 py-2.5 rounded-xl ${curSlot.rk1 > 0 ? 'bg-[#2f81f7]/20 border border-[#58a6ff]/60' : 'bg-[#121417] border border-[#2d333b]'}">
+              <span class="text-sm font-black ${curSlot.rk1 > 0 ? 'text-[#79c0ff]' : 'text-[#6e7681]'}">前半 (RK)</span>
+              <span class="tabular-timer text-3xl xl:text-4xl font-black ${curSlot.rk1 > 0 ? 'text-[#f0f6fc]' : 'text-[#6e7681]'} leading-none">${curSlot.rk1 || 0}<span class="text-sm font-bold ml-1 text-[#9ea7b3]">名</span></span>
+            </div>
+            <div class="flex items-baseline justify-between px-3.5 py-2.5 rounded-xl ${curSlot.rk2 > 0 ? 'bg-[#d29922]/20 border border-[#e3b341]/60' : 'bg-[#121417] border border-[#2d333b]'}">
+              <span class="text-sm font-black ${curSlot.rk2 > 0 ? 'text-[#f2cc60]' : 'text-[#6e7681]'}">後半 (RK)</span>
+              <span class="tabular-timer text-3xl xl:text-4xl font-black ${curSlot.rk2 > 0 ? 'text-[#f0f6fc]' : 'text-[#6e7681]'} leading-none">${curSlot.rk2 || 0}<span class="text-sm font-bold ml-1 text-[#9ea7b3]">名</span></span>
+            </div>
+          </div>`
+        : '';
 
-        <!-- 持込カート通し＋テスト時刻 -->
-        <div class="bg-[#1b1f24] border border-[#2d333b] rounded-xl p-2.5 space-y-2">
-          <div class="flex items-center justify-between gap-2 px-0.5">
-            <span class="text-xs font-bold text-[#c9d1d9]">持込カート（通し走行）</span>
+      const notesHtml = agg.carNotes.length
+        ? `<div class="bg-[#121417] border border-[#2d333b] rounded-lg px-3 py-2">
+            <div class="text-[11px] font-bold text-[#8b949e] mb-0.5">車種・備考まとめ</div>
+            <div class="text-sm xl:text-base font-bold text-[#f0f6fc] leading-snug">${esc(agg.carNotes.join('　/　'))}</div>
+          </div>`
+        : '';
+
+      const bibHtml = agg.bibNos.length
+        ? `<div class="flex flex-wrap items-center gap-2 text-sm font-bold">
+            <span class="text-[#8b949e]">ゼッケン:</span>
+            ${agg.bibNos.map(b => `<span class="px-2.5 py-0.5 rounded-md bg-[#d29922]/20 border border-[#e3b341]/50 text-[#f2cc60] font-mono text-base font-black">${esc(b)}</span>`).join('')}
+            ${agg.passPeople > 0 ? `<span class="text-[#c9d1d9]">（持込カート計 ${agg.passPeople}名）</span>` : ''}
+          </div>`
+        : '';
+
+      curDetailHtml = `
+        <div class="flex-1 flex flex-col gap-2.5 overflow-y-auto pr-0.5">
+          <div class="flex flex-wrap items-center gap-2.5 bg-[#15181d] border border-[#30363d] rounded-xl px-3.5 py-2.5">
+            <span class="px-3 py-1 rounded-lg text-sm xl:text-base font-black ${curStyle.badge}">${esc(curSlot.session)}</span>
+            ${(curSlot.count > 0 || !hasRk) ? `<span class="text-sm font-bold text-[#9ea7b3]">合計 <strong class="tabular-timer text-2xl xl:text-3xl font-black text-[#f0f6fc] mx-0.5">${curSlot.count}</strong>台</span>` : ''}
+            ${curSlot.transponder > 0 ? `<span class="text-sm font-bold text-[#9ea7b3]">計測 <strong class="tabular-timer text-xl xl:text-2xl font-black text-[#79c0ff] mx-0.5">${curSlot.transponder}</strong>台</span>` : ''}
+            ${curSlot.newEntry > 0 ? `<span class="px-2.5 py-1 rounded-lg bg-[#da3633]/25 border border-[#f85149]/55 text-sm xl:text-base font-black text-[#ff7b72]">新規 ${curSlot.newEntry}名</span>` : ''}
+          </div>
+          ${rkBoxesHtml}
+          ${chipsHtml}
+          ${bibHtml}
+          ${notesHtml}
+        </div>`;
+    }
+
+    const hasPassKarts = (v2State.passKarts || []).length > 0;
+    const passStripHtml = hasPassKarts
+      ? `<div class="bg-[#1b1f24] border border-[#2d333b] rounded-xl p-2.5 space-y-1.5 shrink-0">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-black text-[#f2cc60]">🏎️ 持込カート（通し走行）</span>
             <div class="flex items-center gap-1.5 text-[11px] text-[#8b949e]">
               <span>テスト時刻</span>
-              <input type="time" value="${esc(manualMonitorTime)}" onchange="V2.setManualMonitorTime(this.value)" class="bg-[#121417] border border-[#30363d] rounded px-1.5 py-0.5 text-[11px] font-mono text-[#e6edf3]" />
+              <input type="time" value="${esc(manualMonitorTime)}" onchange="V2.setManualMonitorTime(this.value)" class="bg-[#121417] border border-[#30363d] rounded px-1.5 py-0.5 text-xs font-mono text-[#e6edf3]" />
               ${manualMonitorTime ? `<button onclick="V2.setManualMonitorTime('')" class="px-1.5 py-0.5 rounded bg-[#232830] text-[#e6edf3] text-[10px] font-bold">戻す</button>` : ''}
             </div>
           </div>
-          <div class="space-y-1">${passHtml}</div>
+          <div class="space-y-1 max-h-24 overflow-y-auto">
+            ${v2State.passKarts.map(pk => {
+              const st = getPassKartStatusForSlot(pk, startNo);
+              return `
+                <div class="flex items-center justify-between gap-2 bg-[#15181d] border border-[#2d333b] rounded-lg px-3 py-1.5 text-xs xl:text-sm">
+                  <div class="min-w-0 truncate">
+                    <span class="font-black text-[#f0f6fc]">${esc(pk.planDisplay)}</span>
+                    <span class="text-[#c9d1d9] font-bold ml-2">ゼ:${esc(pk.bibNo || '-')} / ${pk.totalCount}名</span>
+                  </div>
+                  <span class="px-2 py-0.5 rounded text-xs shrink-0 ${st.cls}">${st.text}</span>
+                </div>`;
+            }).join('')}
+          </div>
+        </div>`
+      : `<div class="bg-[#1b1f24] border border-[#2d333b] rounded-xl px-3 py-1.5 flex items-center justify-between gap-2 shrink-0 text-xs text-[#8b949e]">
+          <span>持込カート通し：なし</span>
+          <div class="flex items-center gap-1.5">
+            <span>テスト時刻</span>
+            <input type="time" value="${esc(manualMonitorTime)}" onchange="V2.setManualMonitorTime(this.value)" class="bg-[#121417] border border-[#30363d] rounded px-1.5 py-0.5 text-xs font-mono text-[#e6edf3]" />
+            ${manualMonitorTime ? `<button onclick="V2.setManualMonitorTime('')" class="px-1.5 py-0.5 rounded bg-[#232830] text-[#e6edf3] text-[10px] font-bold">戻す</button>` : ''}
+          </div>
+        </div>`;
+
+    panel.innerHTML = `
+      <div class="flex flex-col h-full gap-2.5 overflow-y-auto md:overflow-hidden pr-0.5">
+        <!-- 上段：直近3枠 ＆ センター確認（高さをしっかり確保） -->
+        <div class="bg-[#1b1f24] border border-[#2d333b] rounded-xl p-3 flex flex-col gap-2 md:flex-[1.55] min-h-0">
+          <div class="flex items-center justify-between gap-2 shrink-0">
+            <span class="text-sm font-black text-[#f0f6fc]">直近3枠 ＆ センター確認</span>
+            <div class="flex items-center gap-1.5">
+              ${isDemoMode ? '<span class="px-1.5 py-0.5 rounded bg-[#d29922]/15 text-[#e3b341] text-[11px] font-bold">デモ</span>' : ''}
+              <span class="text-xs font-mono text-[#8b949e]">${esc(v2State.updatedAt || '未同期')}</span>
+            </div>
+          </div>
+          <div class="flex-1 grid grid-rows-3 gap-2 min-h-0">${slotRowsHtml}</div>
         </div>
+
+        <!-- 下段：現在枠 合算詳細（残りスペースを余白なく活用） -->
+        <div class="bg-[#1b1f24] border border-[#2d333b] rounded-xl p-3 flex flex-col gap-2 md:flex-1 min-h-[160px]">
+          <div class="flex items-center justify-between gap-2 shrink-0">
+            <span class="text-sm font-black text-[#f0f6fc] truncate">現在枠 合算詳細${curSlot ? `（${esc(curSlot.label)} / ${esc(curSlot.group)}）` : ''}</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${curSlot && curEntryCount > 0 ? `<button onclick="V2.openSlotHistoryModal(${curSlot.no})" class="px-2.5 py-1 rounded-md bg-[#232830] hover:bg-[#30363d] border border-[#3d444d] text-xs font-bold text-[#e6edf3]">✏️ 編集(${curEntryCount})</button>` : ''}
+              ${curSlot ? `<button onclick="V2.openAddEntryModal(${curSlot.no})" class="px-2.5 py-1 rounded-md bg-[#2f81f7] hover:bg-[#388bfd] text-xs font-bold text-white">＋ 追加</button>` : ''}
+            </div>
+          </div>
+          ${curDetailHtml}
+        </div>
+
+        <!-- 最下部：持込カート通し ＆ テスト時刻（利用なしの日は1行に畳む） -->
+        ${passStripHtml}
       </div>`;
   }
 
-  // ===== ビュー2: 受付（タイムテーブル型・王道ダークテーマ） =====
+  // ===== ビュー2: 受付（合算サマリー型タイムテーブル・大型高視認性） =====
   function isSandwichedByKart(slot, allSlots) {
     const idx = allSlots.findIndex(x => x.no === slot.no);
     if (idx <= 0 || idx >= allSlots.length - 1) return false;
@@ -931,63 +1103,77 @@
     const renderSlotCard = (s) => {
       const style = CAT_STYLES[s.session] || CAT_STYLES['受付なし'];
       const isCur = s.no === curNo;
-      const entriesHtml = (s.entries || []).map(e => {
-        const subInfo = e.category === 'レンタルカート'
-          ? `RK 前:${e.rk1 || 0} / 後:${e.rk2 || 0}`
-          : (e.category === '持込カート' ? `1台(${e.count}名)` : `${e.count}${e.category === '貸切' ? '名' : '台'}`) + (e.passPlan ? ` [${e.passPlan}]` : '') + (e.newCount ? ` 新規:${e.newCount}` : '') + (e.transponderNo ? ` 計:${e.transponderNo}` : (e.transponderCount ? ` 計:${e.transponderCount}台` : '')) + (e.bibNo ? ` ゼ:${e.bibNo}` : '') + (e.carInfo ? ` / ${esc(e.carInfo)}` : '');
-        const quickPlus = (!e.isPassInherited && e.category !== 'レンタルカート' && e.category !== '持込カート')
-          ? `<button onclick="V2.quickIncrementEntry('${e.id}', ${e.baseCount || e.count})" class="px-1.5 py-0.5 rounded bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-[10px] font-bold text-[#3fb950]">+1</button>`
-          : '';
-        return `
-          <div class="flex items-center justify-between gap-1.5 bg-[#15181d] rounded-lg px-2.5 py-1.5 text-[11px] border border-[#2d333b]">
-            <div class="min-w-0 truncate">
-              <span class="font-bold text-[#e6edf3]">${esc(e.category)}</span>
-              ${e.isPassInherited ? '<span class="ml-1 px-1 rounded bg-[#232830] text-[#e3b341] text-[9px] font-bold">通し</span>' : ''}
-              <span class="text-[#8b949e] ml-1">${subInfo}</span>
-            </div>
-            <div class="flex items-center gap-1 shrink-0">
-              ${quickPlus}
-              <button onclick="V2.openEditEntryModal('${e.id}')" class="px-1.5 py-0.5 rounded bg-[#232830] hover:bg-[#30363d] text-[10px] font-bold text-[#c9d1d9]">編集</button>
-              <button onclick="V2.confirmCancelEntry('${e.id}', '${esc(s.group)} ${esc(e.category)}')" class="px-1.5 py-0.5 rounded bg-[#232830] hover:bg-[#da3633]/25 text-[10px] font-bold text-[#f85149]">取消</button>
-            </div>
-          </div>`;
-      }).join('');
+      const agg = summarizeSlotDetails(s);
+      const hasRk = Boolean(s.rk1 || s.rk2);
+      const isEmpty = s.session === '受付なし' && agg.entryCount === 0;
 
       const canShowForceKart = s.forceKart || (isSandwichedByKart(s, v2State.slots) && (s.session === '受付なし' || s.session === 'レンタルカート'));
       const forceKartBtnHtml = canShowForceKart
-        ? `<button onclick="V2.toggleForceKart(${s.no}, ${!s.forceKart})" class="px-2 py-0.5 rounded-md border text-[11px] font-bold transition ${s.forceKart ? 'bg-[#d29922]/15 border-[#d29922]/45 text-[#e3b341]' : 'bg-[#15181d] border-[#30363d] text-[#8b949e] hover:text-[#e6edf3]'}">${s.forceKart ? 'カート枠化中' : 'カート枠化'}</button>`
+        ? `<button onclick="V2.toggleForceKart(${s.no}, ${!s.forceKart})" class="px-2.5 py-1 rounded-lg border text-xs xl:text-sm font-bold transition ${s.forceKart ? 'bg-[#d29922]/20 border-[#e3b341]/60 text-[#f2cc60]' : 'bg-[#232830] border-[#484f58] text-[#c9d1d9] hover:text-white'}">${s.forceKart ? 'カート枠化中' : 'カート枠化'}</button>`
         : '';
 
+      const editHistoryBtnHtml = agg.entryCount > 0
+        ? `<button onclick="V2.openSlotHistoryModal(${s.no})" class="px-3 py-1 rounded-lg bg-[#232830] hover:bg-[#30363d] border border-[#484f58] active:scale-95 text-xs xl:text-sm font-bold text-[#f0f6fc]">✏️ 編集${agg.entryCount > 1 ? ` (${agg.entryCount})` : ''}</button>`
+        : '';
+
+      // 枠の合算詳細行（計測器番号チップ・ゼッケン・車種備考まとめ）
+      const detailParts = [];
+      if (agg.transponderNos.length) {
+        detailParts.push(
+          `<span class="inline-flex flex-wrap items-center gap-1"><span class="text-xs text-[#8b949e] font-bold">計測器:</span>`
+          + agg.transponderNos.map(n => `<span class="px-1.5 py-0.5 rounded bg-[#121417] border border-[#58a6ff]/40 font-mono text-xs xl:text-sm font-black text-[#79c0ff] leading-none">${esc(n)}</span>`).join('')
+          + `</span>`
+        );
+      }
+      if (agg.bibNos.length) {
+        detailParts.push(`<span class="text-xs xl:text-sm font-bold text-[#f2cc60]">ゼッケン: ${esc(agg.bibNos.join(', '))}${agg.passPeople > 0 ? ` (${agg.passPeople}名)` : ''}</span>`);
+      }
+      if (agg.carNotes.length) {
+        detailParts.push(`<span class="text-xs xl:text-sm font-bold text-[#e6edf3]">${esc(agg.carNotes.join(' / '))}</span>`);
+      }
+
       return `
-        <div class="bg-[#1b1f24] border border-[#2d333b] border-l-4 ${style.border} rounded-xl p-2.5 space-y-2 transition ${isCur ? 'ring-1 ring-[#2f81f7]/70' : ''}">
-          <div class="flex flex-wrap items-center justify-between gap-1.5">
-            <div class="flex items-center gap-2">
-              <span class="tabular-timer text-base md:text-lg font-black text-[#f0f6fc] tracking-tight">${esc(s.label)}</span>
-              <span class="px-1.5 py-0.5 rounded bg-[#15181d] border border-[#2d333b] text-[11px] font-bold text-[#8b949e]">${esc(s.group)}</span>
-              ${isCur ? '<span class="px-1.5 py-0.5 rounded bg-[#2f81f7] text-white text-[10px] font-bold">現在枠</span>' : ''}
+        <div class="bg-[#1b1f24] border border-[#30363d] border-l-4 ${style.border} rounded-xl px-3.5 py-2.5 space-y-2 ${isCur ? 'ring-2 ring-[#2f81f7]/80 bg-[#1e242d]' : ''}">
+          <!-- 上段：時間帯・枠名・種別バッジ・操作ボタン -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <span class="tabular-timer text-xl xl:text-2xl font-black text-[#f0f6fc] tracking-tight">${esc(s.label)}</span>
+              <span class="px-2 py-0.5 rounded-md bg-[#15181d] border border-[#30363d] text-xs xl:text-sm font-bold text-[#c9d1d9]">${esc(s.group)}</span>
+              ${isCur ? '<span class="px-2 py-0.5 rounded-md bg-[#2f81f7] text-white text-xs font-black">現在枠</span>' : ''}
             </div>
-            <div class="flex items-center gap-1.5">
-              <span class="px-2 py-0.5 rounded text-xs font-bold ${style.badge}">${esc(s.session)}</span>
-              <button onclick="V2.openAddEntryModal(${s.no})" class="px-2.5 py-1 rounded-md bg-[#2f81f7] hover:bg-[#388bfd] active:scale-95 text-xs font-bold text-white">＋ 受付</button>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-3 py-0.5 rounded-md text-sm xl:text-base font-black ${style.badge}">${esc(s.session)}</span>
+              ${editHistoryBtnHtml}
+              <button onclick="V2.openAddEntryModal(${s.no})" class="px-3 py-1 rounded-lg bg-[#2f81f7] hover:bg-[#388bfd] active:scale-95 text-xs xl:text-sm font-black text-white">＋ 受付</button>
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div class="flex flex-wrap items-center gap-2 text-[#8b949e]">
-              ${s.count > 0 ? `<span>台数 <strong class="text-[#e6edf3]">${s.count}</strong></span>` : ''}
-              ${s.transponder > 0 ? `<span>計測 <strong class="text-[#c9d1d9]">${s.transponder}</strong></span>` : ''}
-              ${s.newEntry > 0 ? `<span class="text-[#f85149] font-bold">新規 ${s.newEntry}</span>` : ''}
-              ${(s.rk1 || s.rk2) ? `<span class="text-[#e3b341] font-bold">RK 前:${s.rk1} 後:${s.rk2}</span>` : ''}
+          <!-- 中段：合算数字（大きく高コントラスト）＋ 確認ボタン -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-3">
+              ${!isEmpty && (s.count > 0 || !hasRk) ? `<span class="text-xs xl:text-sm font-bold text-[#9ea7b3]">台数 <strong class="tabular-timer text-xl xl:text-2xl font-black text-[#f0f6fc] ml-0.5">${s.count}</strong></span>` : (isEmpty ? `<span class="text-xs xl:text-sm font-bold text-[#6e7681]">—</span>` : '')}
+              ${s.transponder > 0 ? `<span class="text-xs xl:text-sm font-bold text-[#9ea7b3]">計測 <strong class="tabular-timer text-lg xl:text-xl font-black text-[#79c0ff] ml-0.5">${s.transponder}</strong></span>` : ''}
+              ${s.newEntry > 0 ? `<span class="px-2 py-0.5 rounded-md bg-[#da3633]/25 border border-[#f85149]/55 text-xs xl:text-sm font-black text-[#ff7b72]">新規 ${s.newEntry}名</span>` : ''}
+              ${hasRk ? `
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="inline-flex items-baseline gap-1 px-2.5 py-0.5 rounded-md ${s.rk1 > 0 ? 'bg-[#2f81f7]/20 border border-[#58a6ff]/60 text-[#79c0ff]' : 'bg-[#232830] border border-[#30363d] text-[#6e7681]'} font-bold text-xs xl:text-sm">
+                    前半 <strong class="tabular-timer text-xl xl:text-2xl font-black ${s.rk1 > 0 ? 'text-[#f0f6fc]' : 'text-[#6e7681]'} leading-none">${s.rk1 || 0}</strong><span class="text-xs">名</span>
+                  </span>
+                  <span class="inline-flex items-baseline gap-1 px-2.5 py-0.5 rounded-md ${s.rk2 > 0 ? 'bg-[#d29922]/20 border border-[#e3b341]/60 text-[#f2cc60]' : 'bg-[#232830] border border-[#30363d] text-[#6e7681]'} font-bold text-xs xl:text-sm">
+                    後半 <strong class="tabular-timer text-xl xl:text-2xl font-black ${s.rk2 > 0 ? 'text-[#f0f6fc]' : 'text-[#6e7681]'} leading-none">${s.rk2 || 0}</strong><span class="text-xs">名</span>
+                  </span>
+                </span>` : ''}
             </div>
             <div class="flex items-center gap-1.5">
               ${forceKartBtnHtml}
-              <button onclick="V2.toggleCenterCheck(${s.no}, ${!s.checked})" class="px-2 py-0.5 rounded-md border text-[11px] font-bold transition ${s.checked ? 'bg-[#238636]/20 border-[#2ea043]/50 text-[#3fb950]' : 'bg-[#15181d] border-[#30363d] text-[#8b949e] hover:text-[#e6edf3]'}">
+              <button onclick="V2.toggleCenterCheck(${s.no}, ${!s.checked})" class="px-3 py-1 rounded-lg border-2 text-xs xl:text-sm font-black transition active:scale-95 ${s.checked ? 'bg-[#238636]/30 border-[#3fb950] text-[#56d364]' : 'bg-[#262c34] hover:bg-[#30363d] border-[#6e7681] text-[#f0f6fc]'}">
                 ${s.checked ? '👍 確認済' : '未確認'}
               </button>
             </div>
           </div>
 
-          ${entriesHtml ? `<div class="space-y-1 pt-0.5">${entriesHtml}</div>` : ''}
+          <!-- 下段：合算メモ（計測器番号・ゼッケン・車種まとめ） -->
+          ${detailParts.length ? `<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1.5 border-t border-[#262c34]">${detailParts.join('')}</div>` : ''}
         </div>`;
     };
 
@@ -996,68 +1182,68 @@
           const endOpts = `<option value="0" ${!pk.endSlotNo ? 'selected' : ''}>自動（${pk.passPlan === '午前' ? '11:50' : '16:40'}まで）</option>`
             + DEFAULT_SLOT_DEFS.map(d => `<option value="${d.no}" ${pk.endSlotNo === d.no ? 'selected' : ''}>${d.label}（${d.group}）</option>`).join('');
           return `
-            <div class="bg-[#15181d] border border-[#2d333b] rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div class="flex flex-wrap items-center gap-2.5">
-                <span class="px-2 py-0.5 rounded bg-[#d29922]/15 text-[#e3b341] border border-[#d29922]/35 font-bold">${esc(pk.planDisplay)}</span>
-                <span class="text-[#8b949e]">ゼッケン: <strong class="text-[#e6edf3]">${esc(pk.bibNo || 'なし')}</strong></span>
-                <span class="text-[#8b949e]">計測器: <strong class="text-[#c9d1d9]">${esc(pk.transponderNo || 'なし')}</strong></span>
-                <span class="text-[#8b949e]">受付 ${pk.count} ＋ 追加 <strong class="text-[#3fb950]">${pk.extraCount}</strong> ＝ <strong class="text-[#e6edf3]">${pk.totalCount}名</strong></span>
+            <div class="bg-[#15181d] border border-[#2d333b] rounded-lg p-3 flex flex-wrap items-center justify-between gap-2 text-xs xl:text-sm">
+              <div class="flex flex-wrap items-center gap-3">
+                <span class="px-2.5 py-0.5 rounded bg-[#d29922]/20 text-[#f2cc60] border border-[#e3b341]/45 font-black">${esc(pk.planDisplay)}</span>
+                <span class="text-[#9ea7b3]">ゼッケン: <strong class="text-[#f0f6fc] text-base">${esc(pk.bibNo || 'なし')}</strong></span>
+                <span class="text-[#9ea7b3]">計測器: <strong class="text-[#79c0ff] font-mono">${esc(pk.transponderNo || 'なし')}</strong></span>
+                <span class="text-[#9ea7b3]">受付 ${pk.count} ＋ 追加 <strong class="text-[#3fb950]">${pk.extraCount}</strong> ＝ <strong class="text-[#f0f6fc] text-base">${pk.totalCount}名</strong></span>
               </div>
-              <div class="flex flex-wrap items-center gap-1.5">
+              <div class="flex flex-wrap items-center gap-2">
                 <div class="flex items-center bg-[#121417] border border-[#30363d] rounded-md p-0.5 gap-1">
-                  <span class="text-[10px] text-[#8b949e] px-1">追加</span>
-                  <button onclick="V2.updatePassKartExtra('${pk.id}', ${Math.max(0, pk.extraCount - 1)})" class="px-2 py-0.5 rounded bg-[#232830] hover:bg-[#30363d] font-bold text-[#e6edf3]">-</button>
-                  <span class="px-1 font-mono font-bold text-[#e6edf3]">${pk.extraCount}</span>
-                  <button onclick="V2.updatePassKartExtra('${pk.id}', ${pk.extraCount + 1})" class="px-2 py-0.5 rounded bg-[#232830] hover:bg-[#30363d] font-bold text-[#e6edf3]">+</button>
+                  <span class="text-xs text-[#8b949e] px-1">追加</span>
+                  <button onclick="V2.updatePassKartExtra('${pk.id}', ${Math.max(0, pk.extraCount - 1)})" class="px-2.5 py-0.5 rounded bg-[#232830] hover:bg-[#30363d] font-bold text-[#e6edf3]">-</button>
+                  <span class="px-1.5 font-mono font-black text-[#f0f6fc]">${pk.extraCount}</span>
+                  <button onclick="V2.updatePassKartExtra('${pk.id}', ${pk.extraCount + 1})" class="px-2.5 py-0.5 rounded bg-[#232830] hover:bg-[#30363d] font-bold text-[#e6edf3]">+</button>
                 </div>
-                <select onchange="V2.updatePassKartEnd('${pk.id}', Number(this.value))" class="bg-[#121417] border border-[#30363d] rounded-md px-2 py-1 text-[11px] font-bold text-[#e6edf3]">
+                <select onchange="V2.updatePassKartEnd('${pk.id}', Number(this.value))" class="bg-[#121417] border border-[#30363d] rounded-md px-2.5 py-1 text-xs font-bold text-[#e6edf3]">
                   ${endOpts}
                 </select>
-                <button onclick="V2.confirmCancelEntry('${pk.id}', '持込カート ${esc(pk.planDisplay)}')" class="px-2 py-1 rounded-md bg-[#232830] hover:bg-[#da3633]/25 text-[11px] font-bold text-[#f85149]">取消</button>
+                <button onclick="V2.confirmCancelEntry('${pk.id}', '持込カート ${esc(pk.planDisplay)}')" class="px-2.5 py-1 rounded-md bg-[#232830] hover:bg-[#da3633]/25 text-xs font-bold text-[#ff7b72]">取消</button>
               </div>
             </div>`;
         }).join('')
-      : `<div class="text-xs text-[#6e7681] py-2">現在、持込カートの受付はありません。</div>`;
+      : `<div class="text-sm text-[#6e7681] py-2">現在、持込カートの受付はありません。</div>`;
 
     root.innerHTML = `
-      <div class="max-w-7xl mx-auto w-full space-y-3 pb-8">
-        <div class="bg-[#1b1f24] border border-[#2d333b] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-2 text-xs">
-            <span class="font-bold text-[#e6edf3] text-sm">📝 受付タイムテーブル</span>
-            ${isDemoMode ? '<span class="px-2 py-0.5 rounded bg-[#d29922]/15 text-[#e3b341] border border-[#d29922]/35 font-bold text-[10px]">デモ中</span>' : ''}
-            <span class="text-[#8b949e]">同期: ${esc(v2State.updatedAt || '未同期')}</span>
-            <span class="px-2 py-0.5 rounded bg-[#15181d] border border-[#2d333b] text-[#8b949e]">4輪 <strong class="text-[#e6edf3]">${st.fourWheel || 0}</strong></span>
-            <span class="px-2 py-0.5 rounded bg-[#15181d] border border-[#2d333b] text-[#8b949e]">MOSKIN <strong class="text-[#e6edf3]">${st.moskin || 0}</strong></span>
-            <span class="px-2 py-0.5 rounded bg-[#15181d] border border-[#2d333b] text-[#8b949e]">持込K <strong class="text-[#e3b341]">${st.passKart || 0}</strong></span>
-            <span class="px-2 py-0.5 rounded bg-[#15181d] border border-[#2d333b] text-[#8b949e]">RK <strong class="text-[#e3b341]">${(st.rk1 || 0) + (st.rk2 || 0)}</strong></span>
-            <span class="px-2 py-0.5 rounded bg-[#15181d] border border-[#2d333b] text-[#8b949e]">新規 <strong class="text-[#f85149]">${st.newEntry || 0}</strong></span>
+      <div class="w-full max-w-[1860px] mx-auto space-y-3 pb-8">
+        <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex flex-wrap items-center gap-2.5 text-sm xl:text-base">
+            <span class="font-black text-[#f0f6fc] text-base xl:text-lg">📝 受付タイムテーブル</span>
+            ${isDemoMode ? '<span class="px-2 py-0.5 rounded bg-[#d29922]/15 text-[#e3b341] border border-[#d29922]/35 font-bold text-xs">デモ中</span>' : ''}
+            <span class="text-xs xl:text-sm font-mono text-[#8b949e]">同期: ${esc(v2State.updatedAt || '未同期')}</span>
+            <span class="px-2.5 py-0.5 rounded-lg bg-[#15181d] border border-[#30363d] text-[#9ea7b3] font-bold">4輪 <strong class="text-[#f0f6fc] text-base xl:text-lg ml-0.5">${st.fourWheel || 0}</strong></span>
+            <span class="px-2.5 py-0.5 rounded-lg bg-[#15181d] border border-[#30363d] text-[#9ea7b3] font-bold">MOSKIN <strong class="text-[#f0f6fc] text-base xl:text-lg ml-0.5">${st.moskin || 0}</strong></span>
+            <span class="px-2.5 py-0.5 rounded-lg bg-[#15181d] border border-[#30363d] text-[#9ea7b3] font-bold">持込K <strong class="text-[#f2cc60] text-base xl:text-lg ml-0.5">${st.passKart || 0}</strong></span>
+            <span class="px-2.5 py-0.5 rounded-lg bg-[#15181d] border border-[#30363d] text-[#9ea7b3] font-bold">RK <strong class="text-[#f2cc60] text-base xl:text-lg ml-0.5">${(st.rk1 || 0) + (st.rk2 || 0)}</strong></span>
+            <span class="px-2.5 py-0.5 rounded-lg bg-[#15181d] border border-[#30363d] text-[#9ea7b3] font-bold">新規 <strong class="text-[#ff7b72] text-base xl:text-lg ml-0.5">${st.newEntry || 0}</strong></span>
           </div>
-          <div class="flex flex-wrap items-center gap-1.5">
-            ${!getGasUrl() ? `<button onclick="V2.toggleDemoMode()" class="px-2.5 py-1.5 rounded-md text-xs font-bold border ${isDemoMode ? 'bg-[#d29922]/15 text-[#e3b341] border-[#d29922]/40' : 'bg-[#232830] text-[#c9d1d9] border-[#30363d]'}">🧪 ${isDemoMode ? 'デモ終了' : 'デモで試す'}</button>` : ''}
-            <button onclick="V2.openPresetModal()" class="px-2.5 py-1.5 rounded-md bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-xs font-bold text-[#c9d1d9]">走行会プリセット</button>
-            <button onclick="V2.openPinSettings()" class="px-2.5 py-1.5 rounded-md bg-[#232830] hover:bg-[#30363d] border border-[#30363d] text-xs font-bold text-[#8b949e]">PIN${staffPin ? '済' : ''}</button>
-            <button onclick="V2.confirmDailyReset()" class="px-2.5 py-1.5 rounded-md bg-[#232830] hover:bg-[#da3633]/25 border border-[#30363d] text-xs font-bold text-[#f85149]">日次リセット</button>
-            <button onclick="syncFromGasNow(true, true)" class="px-3 py-1.5 rounded-md bg-[#2f81f7] hover:bg-[#388bfd] text-xs font-bold text-white">🔄 同期</button>
+          <div class="flex flex-wrap items-center gap-2">
+            ${!getGasUrl() ? `<button onclick="V2.toggleDemoMode()" class="px-3 py-1.5 rounded-lg text-xs xl:text-sm font-bold border ${isDemoMode ? 'bg-[#d29922]/15 text-[#e3b341] border-[#d29922]/40' : 'bg-[#232830] text-[#c9d1d9] border-[#30363d]'}">🧪 ${isDemoMode ? 'デモ終了' : 'デモで試す'}</button>` : ''}
+            <button onclick="V2.openPresetModal()" class="px-3 py-1.5 rounded-lg bg-[#232830] hover:bg-[#30363d] border border-[#3d444d] text-xs xl:text-sm font-bold text-[#e6edf3]">走行会プリセット</button>
+            <button onclick="V2.openPinSettings()" class="px-3 py-1.5 rounded-lg bg-[#232830] hover:bg-[#30363d] border border-[#3d444d] text-xs xl:text-sm font-bold text-[#c9d1d9]">PIN${staffPin ? '済' : ''}</button>
+            <button onclick="V2.confirmDailyReset()" class="px-3 py-1.5 rounded-lg bg-[#232830] hover:bg-[#da3633]/25 border border-[#3d444d] text-xs xl:text-sm font-bold text-[#ff7b72]">日次リセット</button>
+            <button onclick="syncFromGasNow(true, true)" class="px-3.5 py-1.5 rounded-lg bg-[#2f81f7] hover:bg-[#388bfd] text-xs xl:text-sm font-black text-white">🔄 同期</button>
           </div>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          <div class="space-y-2">
-            <h3 class="text-xs font-bold text-[#8b949e] tracking-wider px-1">午前の部（①〜⑦）</h3>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+          <div class="space-y-2.5">
+            <h3 class="text-sm font-black text-[#c9d1d9] tracking-wider px-1">午前の部（①〜⑦）</h3>
             ${amSlots.map(renderSlotCard).join('')}
           </div>
-          <div class="space-y-2">
-            <h3 class="text-xs font-bold text-[#8b949e] tracking-wider px-1">午後の部（①〜⑨）</h3>
+          <div class="space-y-2.5">
+            <h3 class="text-sm font-black text-[#c9d1d9] tracking-wider px-1">午後の部（①〜⑨）</h3>
             ${pmSlots.map(renderSlotCard).join('')}
           </div>
         </div>
 
-        <div class="bg-[#1b1f24] border border-[#2d333b] rounded-xl p-3 space-y-2">
+        <div class="bg-[#1b1f24] border border-[#30363d] rounded-xl p-3.5 space-y-2">
           <div class="flex items-center justify-between">
-            <h3 class="text-sm font-bold text-[#e6edf3]">持込カート（1日・午前・午後 通し走行管理）</h3>
-            <span class="text-[11px] text-[#8b949e]">開始枠から1枠おきに自動展開</span>
+            <h3 class="text-sm xl:text-base font-black text-[#f0f6fc]">持込カート（1日・午前・午後 通し走行管理）</h3>
+            <span class="text-xs text-[#8b949e]">開始枠から1枠おきに自動展開</span>
           </div>
-          <div class="space-y-1.5">${passKartsHtml}</div>
+          <div class="space-y-2">${passKartsHtml}</div>
         </div>
       </div>`;
   }
@@ -1465,10 +1651,16 @@
   let qrRole = 'reception';
 
   function buildShareUrl(role) {
+    const dir = window.location.pathname.replace(/[^/]*$/, '');
+    const gasUrl = getGasUrl();
+    if (role === 'pa') {
+      const u = new URL(`${window.location.origin}${dir}pa.html`);
+      if (gasUrl) u.searchParams.set('gas', gasUrl);
+      return u.toString();
+    }
     const base = `${window.location.origin}${window.location.pathname}`;
     const u = new URL(base);
     u.searchParams.set('view', role || 'reception');
-    const gasUrl = getGasUrl();
     if (gasUrl) u.searchParams.set('gas', gasUrl);
     return u.toString();
   }
@@ -1480,8 +1672,8 @@
   }
 
   function setQrRole(role) {
-    qrRole = ['center', 'reception', 'kart'].includes(role) ? role : 'reception';
-    ['center', 'reception', 'kart'].forEach(r => {
+    qrRole = ['center', 'reception', 'kart', 'pa'].includes(role) ? role : 'reception';
+    ['center', 'reception', 'kart', 'pa'].forEach(r => {
       const btn = document.getElementById('qr-role-' + r);
       if (!btn) return;
       btn.className = r === qrRole
@@ -1894,6 +2086,7 @@
     onTick,
     openAddEntryModal,
     openEditEntryModal,
+    openSlotHistoryModal,
     setEntryCategory,
     updateConflictWarning,
     stepInput,
