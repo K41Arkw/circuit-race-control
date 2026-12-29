@@ -75,15 +75,16 @@
         <button id="view-btn-kart" onclick="V2.switchAppView('kart')" class="px-3 py-1 rounded-md text-xs font-bold text-[#8b949e] hover:text-[#e6edf3] hover:bg-[#232830] transition">🏎️ カート小屋</button>
       </div>
 
+      <button id="mute-btn" onclick="toggleMute()" class="px-2.5 py-1 rounded-md font-bold text-xs flex items-center gap-1 border transition bg-[#1b1f24] hover:bg-[#262c34] border-[#30363d] text-[#3fb950]">
+        <span id="mute-icon">🔊</span><span id="mute-label">音声ON</span>
+      </button>
+
       <div id="center-header-controls" class="flex flex-wrap items-center gap-1.5">
         <div class="flex items-center bg-[#121417] border border-[#2d333b] rounded-lg p-0.5">
           <button id="mode-btn-normal" onclick="switchOperationMode('normal')" class="px-2.5 py-1 rounded-md text-xs font-bold transition bg-[#262c34] text-[#e6edf3]">一般営業</button>
           <button id="mode-btn-event" onclick="switchOperationMode('event')" class="px-2.5 py-1 rounded-md text-xs font-bold transition text-[#8b949e] hover:text-[#e6edf3]">走行会</button>
         </div>
         <span id="phase-badge" class="px-2.5 py-1 rounded-md text-xs font-bold tracking-wider bg-[#232830] text-[#c9d1d9] border border-[#30363d]">待機中</span>
-        <button id="mute-btn" onclick="toggleMute()" class="px-2.5 py-1 rounded-md font-bold text-xs flex items-center gap-1 border transition bg-[#1b1f24] hover:bg-[#262c34] border-[#30363d] text-[#3fb950]">
-          <span id="mute-icon">🔊</span><span id="mute-label">音声ON</span>
-        </button>
         <button id="rk-panel-toggle-btn" onclick="toggleRkPanel()" class="px-2.5 py-1 rounded-md font-bold text-xs flex items-center gap-1 border transition bg-[#1b1f24] hover:bg-[#262c34] border-[#30363d] text-[#e3b341]">
           <span>RK7分</span>
         </button>
@@ -1000,7 +1001,9 @@
       try { const s = localStorage.getItem(K.slots); if (s) slots = JSON.parse(s) || []; } catch (e) {}
       try { const r = localStorage.getItem(K.rules); if (r) announcementRules = JSON.parse(r); } catch (e) {}
       try { const c = localStorage.getItem(K.cats);  if (c) categoryConfig = JSON.parse(c); } catch (e) {}
-      if (localStorage.getItem(K.offset) !== null) timeOffsetMs = Number(localStorage.getItem(K.offset)) || 0;
+      // 時刻合わせオフセットは起動・再読み込みのたびに 0.0秒へリセット
+      timeOffsetMs = 0;
+      try { localStorage.removeItem(K.offset); } catch (e) {}
       // URLパラメータ ?gas=... があれば自動でGAS連携URLを取り込み保存（PC・スマホQR導線用）
       const urlGasParam = new URLSearchParams(window.location.search).get('gas');
       if (urlGasParam && /^https:\/\/script\.google\.com\/macros\/s\//.test(urlGasParam.trim())) {
@@ -1912,12 +1915,12 @@
     function saveVoiceAndCategoryConfig() { localStorage.setItem(K.rules, JSON.stringify(announcementRules)); localStorage.setItem(K.cats, JSON.stringify(categoryConfig)); recalcNotifiedFlags(); closeModal('voice-modal'); }
     function resetVoiceConfigToDefault() { announcementRules = JSON.parse(JSON.stringify(DEFAULT_RULES)); categoryConfig = JSON.parse(JSON.stringify(DEFAULT_CATS)); saveVoiceAndCategoryConfig(); renderVoiceConfigModal(); }
 
-    function adjustOffset(d) { timeOffsetMs += d; localStorage.setItem(K.offset, String(timeOffsetMs)); recalcNotifiedFlags(); tick(true); }
-    function resetOffset() { timeOffsetMs = 0; localStorage.setItem(K.offset, '0'); recalcNotifiedFlags(); tick(true); }
+    function adjustOffset(d) { timeOffsetMs += d; recalcNotifiedFlags(); tick(true); }
+    function resetOffset() { timeOffsetMs = 0; recalcNotifiedFlags(); tick(true); }
     function syncZeroSeconds() {
       const n = new Date(), ms = n.getSeconds() * 1000 + n.getMilliseconds();
       timeOffsetMs = ms > 30000 ? (60000 - ms) : -ms;
-      localStorage.setItem(K.offset, String(timeOffsetMs)); recalcNotifiedFlags(); tick(true);
+      recalcNotifiedFlags(); tick(true);
     }
     function openModal(id) {
       if (id === 'voice-modal') renderVoiceConfigModal();

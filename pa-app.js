@@ -782,13 +782,11 @@
   }
   function adjustOffset(ms) {
     timeOffsetMs += ms;
-    localStorage.setItem(KEYS.offset, String(timeOffsetMs));
     markPastCuesAsFired();
     tick(true);
   }
   function resetOffset() {
     timeOffsetMs = 0;
-    localStorage.setItem(KEYS.offset, '0');
     markPastCuesAsFired();
     tick(true);
   }
@@ -796,7 +794,6 @@
     const n = new Date();
     const ms = n.getSeconds() * 1000 + n.getMilliseconds();
     timeOffsetMs = ms > 30000 ? (60000 - ms) : -ms;
-    localStorage.setItem(KEYS.offset, String(timeOffsetMs));
     markPastCuesAsFired();
     tick(true);
   }
@@ -830,7 +827,9 @@
     gasUrl = localStorage.getItem(KEYS.gasUrl) || DEFAULT_GAS_URL;
     const savedMode = localStorage.getItem(KEYS.mode);
     if (savedMode === 'normal' || savedMode === 'event') mode = savedMode;
-    timeOffsetMs = Number(localStorage.getItem(KEYS.offset) || 0) || 0;
+    // 時刻合わせオフセットは起動・再読み込みのたびに 0.0秒へリセット
+    timeOffsetMs = 0;
+    try { localStorage.removeItem(KEYS.offset); } catch (e) {}
     const savedMerge = localStorage.getItem(KEYS.mergeKart);
     if (savedMerge !== null) mergeConsecutiveKart = savedMerge === 'true';
     eventName = localStorage.getItem(KEYS.eventName) || '';
