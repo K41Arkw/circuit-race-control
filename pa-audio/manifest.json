@@ -502,28 +502,28 @@
     },
     "ctrl_cat_4w": {
       "file": "ctrl_cat_4w.mp3",
-      "durationMs": 896,
-      "bytes": 7680
+      "durationMs": 1579,
+      "bytes": 13056
     },
     "ctrl_cat_kart": {
       "file": "ctrl_cat_kart.mp3",
-      "durationMs": 843,
-      "bytes": 7296
+      "durationMs": 1077,
+      "bytes": 9024
     },
     "ctrl_cat_kashikiri": {
       "file": "ctrl_cat_kashikiri.mp3",
-      "durationMs": 971,
-      "bytes": 8256
+      "durationMs": 1163,
+      "bytes": 9792
     },
     "ctrl_cat_nandemo": {
       "file": "ctrl_cat_nandemo.mp3",
-      "durationMs": 928,
-      "bytes": 7872
+      "durationMs": 1173,
+      "bytes": 9792
     },
     "ctrl_cat_moskin": {
       "file": "ctrl_cat_moskin.mp3",
-      "durationMs": 960,
-      "bytes": 8064
+      "durationMs": 1163,
+      "bytes": 9792
     },
     "ctrl_grp_A": {
       "file": "ctrl_grp_A.mp3",

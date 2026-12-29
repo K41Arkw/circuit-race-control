@@ -285,12 +285,12 @@
         <div class="space-y-1.5">
           <label class="text-xs font-bold text-[#8b949e]">枠種別</label>
           <div class="grid grid-cols-3 gap-1.5">
-            <button type="button" id="cat-btn-4輪" onclick="V2.setEntryCategory('4輪')" class="px-2.5 py-2 rounded-lg text-xs font-bold bg-[#2f81f7] text-white">4輪</button>
-            <button type="button" id="cat-btn-MOSKIN" onclick="V2.setEntryCategory('MOSKIN')" class="px-2.5 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">MOSKIN</button>
-            <button type="button" id="cat-btn-なんでも" onclick="V2.setEntryCategory('なんでも')" class="px-2.5 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">なんでも</button>
-            <button type="button" id="cat-btn-持込カート" onclick="V2.setEntryCategory('持込カート')" class="px-2.5 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">持込カート</button>
-            <button type="button" id="cat-btn-レンタルカート" onclick="V2.setEntryCategory('レンタルカート')" class="px-2.5 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">レンタルカート</button>
-            <button type="button" id="cat-btn-貸切" onclick="V2.setEntryCategory('貸切')" class="px-2.5 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">貸切</button>
+            <button type="button" id="cat-btn-4輪" onclick="V2.setEntryCategory('4輪')" class="px-2 py-2 rounded-lg text-xs font-bold bg-[#2f81f7] text-white">4輪スポーツ走行</button>
+            <button type="button" id="cat-btn-MOSKIN" onclick="V2.setEntryCategory('MOSKIN')" class="px-2 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">モスキン走行</button>
+            <button type="button" id="cat-btn-なんでも" onclick="V2.setEntryCategory('なんでも')" class="px-2 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">なんでも走行</button>
+            <button type="button" id="cat-btn-持込カート" onclick="V2.setEntryCategory('持込カート')" class="px-2 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">持込カート</button>
+            <button type="button" id="cat-btn-レンタルカート" onclick="V2.setEntryCategory('レンタルカート')" class="px-2 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">レンタルカート</button>
+            <button type="button" id="cat-btn-貸切" onclick="V2.setEntryCategory('貸切')" class="px-2 py-2 rounded-lg text-xs font-bold bg-[#15181d] text-[#8b949e] border border-[#2d333b]">貸切走行</button>
           </div>
         </div>
 
@@ -758,20 +758,31 @@
       { id: 'end',             label: '走行終了',      anchor: 'end',   offsetSec: 0,    template: '{種別}枠走行終了です',     enabled: true }
     ];
     const DEFAULT_CATS = [
-      { match: '4輪',           spoken: '4輪',      mode: 'all' },
-      { match: '持込カート',    spoken: 'カート',   mode: 'all' },
-      { match: '持ち込みカート', spoken: 'カート',   mode: 'all' },
-      { match: 'カート',        spoken: 'カート',   mode: 'all' },
-      { match: 'レンタルカート', spoken: 'カート',   mode: 'start_only' },
-      { match: '貸切',          spoken: '貸切',     mode: 'all' },
-      { match: 'なんでも',      spoken: 'なんでも', mode: 'all' },
-      { match: 'MOSKIN',        spoken: 'モスキン', mode: 'all' },
-      { match: '受付なし',      spoken: '',         mode: 'mute' }
+      { match: '4輪',           spoken: '4輪スポーツ走行', mode: 'all' },
+      { match: '持込カート',    spoken: 'カート走行',      mode: 'all' },
+      { match: '持ち込みカート', spoken: 'カート走行',      mode: 'all' },
+      { match: 'カート',        spoken: 'カート走行',      mode: 'all' },
+      { match: 'レンタルカート', spoken: 'カート走行',      mode: 'start_only' },
+      { match: '貸切',          spoken: '貸切走行',        mode: 'all' },
+      { match: 'なんでも',      spoken: 'なんでも走行',    mode: 'all' },
+      { match: 'MOSKIN',        spoken: 'モスキン走行',    mode: 'all' },
+      { match: '受付なし',      spoken: '',                mode: 'mute' }
     ];
+    function formatSlotDisplayName(raw) {
+      const s = String(raw || '').trim();
+      if (!s || s === '受付なし') return s || '受付なし';
+      if (s === '4輪' || s === '４輪') return '4輪スポーツ走行';
+      if (s === 'なんでも') return 'なんでも走行';
+      if (s === 'カート' || s === '持込カート' || s === '持ち込みカート' || s === 'レンタルカート') return 'カート走行';
+      if (s === '貸切') return '貸切走行';
+      if (s === 'MOSKIN' || s === 'Moskin' || s === 'モスキン') return 'モスキン走行';
+      return s;
+    }
+    window.formatSlotDisplayName = formatSlotDisplayName;
     const NON_RUN_KW = ['ゲート','入場','受付','開会','説明','ブリーフィング','準備','休憩','昼食','お昼','片付け','回収','閉会','表彰'];
     const K = {
       slots: 'kota_rc_slots_v9', rawSlots: 'kota_rc_raw_slots_v9',
-      rules: 'kota_rc_rules_v8', cats: 'kota_rc_cats_v8',
+      rules: 'kota_rc_rules_v8', cats: 'kota_rc_cats_v9',
       offset: 'kota_race_control_offset_ms', gasUrl: 'kota_race_control_gas_url',
       skipEmpty: 'kota_race_control_skip_empty', skipNonRun: 'kota_race_control_skip_nonrun',
       mergeKart: 'kota_race_control_merge_kart', autoSync: 'kota_race_control_auto_sync',
@@ -1215,7 +1226,7 @@
     function resolveCategoryRule(slot) {
       const rawS = String(slot.session || '').trim(), rawG = String(slot.group || '').trim();
       if ((rawS === 'カート' || rawS.includes('持込') || rawS.includes('レンタル')) && ((slot.count || 0) > 0 || (slot.mergedFrom && slot.mergedFrom.length > 1))) {
-        return { spokenName: 'カート', mode: 'all' };
+        return { spokenName: 'カート走行', mode: 'all' };
       }
       for (const c of categoryConfig) {
         if (c.match && (rawS === c.match || rawG === c.match)) return { spokenName: c.spoken.replace(/_/g, ' '), mode: c.mode };
@@ -1235,7 +1246,8 @@
           const diff = now.getTime() - ((rule.anchor === 'start' ? st : en) + Number(rule.offsetSec) * 1000);
           if (diff >= 0 && diff < 2500 && !slot.notified[rule.id]) {
             slot.notified[rule.id] = true;
-            triggerAnnouncement(rule.id, String(rule.template || '').replace(/\{種別\}/g, cat.spokenName), cat.spokenName);
+            const ttsText = String(rule.template || '').replace(/\{種別\}枠/g, cat.spokenName.endsWith('走行') ? `${cat.spokenName}、` : `${cat.spokenName}枠、`).replace(/\{種別\}/g, cat.spokenName);
+            triggerAnnouncement(rule.id, ttsText, cat.spokenName);
           }
         });
       });
@@ -1321,17 +1333,17 @@
         const last = slots[slots.length - 1];
         setBodyTone('bg-[#121417]');
         setTxt(phase, '全枠終了'); setCls(phase, 'px-2.5 py-1 rounded-md text-xs font-bold bg-[#232830] text-[#8b949e] border border-[#30363d]');
-        setTxt(grp, last.group || '全枠終了'); setTxt(rng, `${last.start} 〜 ${last.end}`); setTxt(sBadge, last.session || '完了');
+        setTxt(grp, last.group || '全枠終了'); setTxt(rng, `${last.start} 〜 ${last.end}`); setTxt(sBadge, formatSlotDisplayName(last.session) || '完了');
         setTxt(head, `本日のスケジュール（全${slots.length}枠）は終了しました`);
         setTxt(timer, '00:00'); setW(prog, '100%'); setHidden(mNote, true); setHidden(sNote, true);
-        setTxt(nextEl, `最終枠: ${last.group} 【${last.session}】 (${last.start}〜${last.end})`);
+        setTxt(nextEl, `最終枠: ${last.group} 【${formatSlotDisplayName(last.session)}】 (${last.start}〜${last.end})`);
         renderMetrics(last, met, now); renderProgressTicks(null); return last;
       }
 
       const cur = slots[activeIdx], nxt = slots[activeIdx + 1] || null;
       const st = timeStrToDate(cur.start, now), en = timeStrToDate(cur.end, now);
       const cat = resolveCategoryRule(cur);
-      const pref = cat.spokenName ? `${cat.spokenName}枠 ` : `${cur.group} `;
+      const pref = cat.spokenName ? (cat.spokenName.endsWith('走行') ? `${cat.spokenName} ` : `${cat.spokenName}枠 `) : `${cur.group} `;
       const isMerged = Array.isArray(cur.mergedFrom) && cur.mergedFrom.length > 1;
       const activeSub = getActiveSubSlot(cur, now);
 
@@ -1361,13 +1373,14 @@
       }
 
       const hasKartRK = (String(cur.session || '').includes('持込') || cur.session === 'カート') && ((cur.rk1 || 0) > 0 || (cur.rk2 || 0) > 0);
-      if (isMerged) setTxt(sBadge, `${cur.session}（${cur.mergedFrom.length}枠連続${hasKartRK ? '/+RK' : ''}）`);
-      else if (hasKartRK) setTxt(sBadge, `${cur.session} (+RK)`);
-      else setTxt(sBadge, /^\d+$/.test(String(cur.session || '')) ? `${cur.session}本目` : (cur.session || '---'));
+      const dispCurSes = formatSlotDisplayName(cur.session);
+      if (isMerged) setTxt(sBadge, `${dispCurSes}（${cur.mergedFrom.length}枠連続${hasKartRK ? '/+RK' : ''}）`);
+      else if (hasKartRK) setTxt(sBadge, `${dispCurSes} (+RK)`);
+      else setTxt(sBadge, /^\d+$/.test(String(cur.session || '')) ? `${cur.session}本目` : (dispCurSes || '---'));
 
       renderMetrics(cur, met, now);
       renderProgressTicks(cur);
-      setTxt(nextEl, nxt ? `${nxt.start}〜${nxt.end} 【${nxt.session}${nxt.mergedFrom && nxt.mergedFrom.length > 1 ? `(${nxt.mergedFrom.length}枠連続)` : ''}】 ${nxt.group}${nxt.count > 0 ? ` (${nxt.count}台)` : ''}` : 'この枠で本日のスケジュールは終了です');
+      setTxt(nextEl, nxt ? `${nxt.start}〜${nxt.end} 【${formatSlotDisplayName(nxt.session)}${nxt.mergedFrom && nxt.mergedFrom.length > 1 ? `(${nxt.mergedFrom.length}枠連続)` : ''}】 ${nxt.group}${nxt.count > 0 ? ` (${nxt.count}台)` : ''}` : 'この枠で本日のスケジュールは終了です');
 
       if (now < st) {
         const diff = st - now; setTxt(timer, formatMMSS(diff)); setW(prog, '0%');
@@ -1441,11 +1454,11 @@
       end: 'ctrl_end'
     };
     const METAN_CAT_MAP = {
-      '4輪': 'ctrl_cat_4w', '４輪': 'ctrl_cat_4w',
-      'カート': 'ctrl_cat_kart', '持込カート': 'ctrl_cat_kart', 'レンタルカート': 'ctrl_cat_kart',
-      '貸切': 'ctrl_cat_kashikiri',
-      'なんでも': 'ctrl_cat_nandemo',
-      'モスキン': 'ctrl_cat_moskin', 'MOSKIN': 'ctrl_cat_moskin',
+      '4輪': 'ctrl_cat_4w', '４輪': 'ctrl_cat_4w', '4輪スポーツ走行': 'ctrl_cat_4w',
+      'カート': 'ctrl_cat_kart', 'カート走行': 'ctrl_cat_kart', '持込カート': 'ctrl_cat_kart', 'レンタルカート': 'ctrl_cat_kart',
+      '貸切': 'ctrl_cat_kashikiri', '貸切走行': 'ctrl_cat_kashikiri',
+      'なんでも': 'ctrl_cat_nandemo', 'なんでも走行': 'ctrl_cat_nandemo',
+      'モスキン': 'ctrl_cat_moskin', 'モスキン走行': 'ctrl_cat_moskin', 'MOSKIN': 'ctrl_cat_moskin',
       'A': 'ctrl_grp_A', 'B': 'ctrl_grp_B', 'C': 'ctrl_grp_C', 'D': 'ctrl_grp_D', 'E': 'ctrl_grp_E', 'F': 'ctrl_grp_F',
       '初級': 'ctrl_grp_shokyu', '中級': 'ctrl_grp_chukyu', '上級': 'ctrl_grp_jokyu'
     };
@@ -1465,7 +1478,7 @@
     async function loadMetanBuffer(key) {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (metanBufCache.has(key)) return metanBufCache.get(key);
-      const r = await fetch(`./pa-audio/${key}.mp3?v=ctrl2`);
+      const r = await fetch(`./pa-audio/${key}.mp3?v=ctrl3`);
       if (!r.ok) throw new Error('Audio fetch failed: ' + key);
       const buf = await audioCtx.decodeAudioData(await r.arrayBuffer());
       metanBufCache.set(key, buf);
@@ -1921,6 +1934,6 @@
     }
     const escapeHtml = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   </script>
-  <script src="./app-views.js?v=2.14"></script>
+  <script src="./app-views.js?v=2.15"></script>
 </body>
 </html>

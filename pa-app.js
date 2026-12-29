@@ -90,6 +90,16 @@
   function esc(s) {
     return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
+  function formatSlotLabel(raw) {
+    const s = String(raw || '').trim();
+    if (!s || s === '受付なし') return s || '受付なし';
+    if (s === '4輪' || s === '４輪') return '4輪スポーツ走行';
+    if (s === 'なんでも') return 'なんでも走行';
+    if (s === 'カート' || s === '持込カート' || s === '持ち込みカート' || s === 'レンタルカート') return 'カート走行';
+    if (s === '貸切') return '貸切走行';
+    if (s === 'MOSKIN' || s === 'Moskin' || s === 'モスキン') return 'モスキン走行';
+    return s;
+  }
   function addLog(msg) {
     const ts = fmtHMS(getNow());
     logs.unshift(`[${ts}] ${msg}`);
@@ -425,7 +435,7 @@
           durationMs: startDurMs,
           seq: startSeq,
           shortLabel: `開始1分前(${fmtHMS(new Date(startFireMs))})`,
-          title: `${slot.group}【${slot.session}】開始1分前アナウンス`,
+          title: `${slot.group}【${formatSlotLabel(slot.session)}】開始1分前アナウンス`,
           sub: `1分前ジャスト開始→終了時刻「${slot.end}」→間${closingGapSec}秒→${slot.start}ジャストに「それでは、走行を開始します。」終了`
         },
         {
@@ -436,7 +446,7 @@
           durationMs: calcSequenceDurationMs(rem5Seq),
           seq: rem5Seq,
           shortLabel: `残り5分(${fmtHMS(new Date(endMs - 300000))})`,
-          title: `${slot.group}【${slot.session}】残り5分アナウンス`,
+          title: `${slot.group}【${formatSlotLabel(slot.session)}】残り5分アナウンス`,
           sub: `終了5分前案内＋終了時刻「${slot.end}」読み上げ`
         },
         {
@@ -447,7 +457,7 @@
           durationMs: calcSequenceDurationMs(endSeq),
           seq: endSeq,
           shortLabel: `終了(${slot.end}:00)`,
-          title: `${slot.group}【${slot.session}】走行終了アナウンス`,
+          title: `${slot.group}【${formatSlotLabel(slot.session)}】走行終了アナウンス`,
           sub: `終了時刻ジャストに「走行終了です。」`
         }
       ];
@@ -596,7 +606,7 @@
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span class="slot-time mono">${esc(s.start)} 〜 ${esc(s.end)}</span>
               <span class="pill">${esc(s.group)}</span>
-              <span class="pill pill-blue">${esc(s.session)}</span>
+              <span class="pill pill-blue">${esc(formatSlotLabel(s.session))}</span>
               ${shiftTag}
             </div>
             <button onclick="PA.toggleSlotSkip('${esc(s.key)}')" class="btn btn-sm ${s.skipped ? '' : 'btn-green'}">

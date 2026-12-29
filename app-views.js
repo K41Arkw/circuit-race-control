@@ -68,6 +68,26 @@
       : String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  // 枠自体の統一表記（持込カート・レンタルカートは枠名になるとき「カート走行」、エントリー種別としてはそのまま維持）
+  function formatSlotLabel(raw) {
+    const s = String(raw || '').trim();
+    if (!s || s === '受付なし') return s || '受付なし';
+    if (s === '4輪' || s === '４輪') return '4輪スポーツ走行';
+    if (s === 'なんでも') return 'なんでも走行';
+    if (s === 'カート' || s === '持込カート' || s === '持ち込みカート' || s === 'レンタルカート') return 'カート走行';
+    if (s === '貸切') return '貸切走行';
+    if (s === 'MOSKIN' || s === 'Moskin' || s === 'モスキン') return 'モスキン走行';
+    return s;
+  }
+  function formatEntryLabel(raw) {
+    const s = String(raw || '').trim();
+    if (s === '4輪' || s === '４輪') return '4輪スポーツ走行';
+    if (s === 'なんでも') return 'なんでも走行';
+    if (s === '貸切') return '貸切走行';
+    if (s === 'MOSKIN' || s === 'Moskin' || s === 'モスキン') return 'モスキン走行';
+    return s; // 持込カート / レンタルカートはそのまま
+  }
+
   function buildEmptyState() {
     return {
       updatedAt: '',
@@ -525,7 +545,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-xs font-mono text-[#8b949e]">#${idx + 1}</span>
-              <span class="text-base font-black text-[#f0f6fc]">${esc(e.category)}</span>
+              <span class="text-base font-black text-[#f0f6fc]">${esc(formatEntryLabel(e.category))}</span>
               <span class="px-2 py-0.5 rounded-md bg-[#232830] border border-[#30363d] text-sm font-black text-[#f0f6fc]">${esc(qtyLabel)}</span>
               ${e.isPassInherited ? '<span class="px-2 py-0.5 rounded bg-[#d29922]/20 border border-[#e3b341]/40 text-[#f2cc60] text-xs font-bold">通し自動展開</span>' : ''}
               ${e.createdAt ? `<span class="text-xs text-[#8b949e] font-mono">受付 ${esc(e.createdAt)}</span>` : ''}
@@ -925,7 +945,7 @@
               <span class="text-xs xl:text-sm font-bold text-[#9ea7b3] shrink-0">${esc(s.group)}</span>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <span class="px-2.5 py-0.5 rounded-md text-xs xl:text-sm font-black ${style.badge}">${esc(s.session)}</span>
+              <span class="px-2.5 py-0.5 rounded-md text-xs xl:text-sm font-black ${style.badge}">${esc(formatSlotLabel(s.session))}</span>
               <span id="center-cd-${idx}" class="tabular-timer text-base xl:text-lg font-black text-[#e6edf3] min-w-[54px] text-right">${cd.text}</span>
             </div>
           </div>
@@ -1002,7 +1022,7 @@
       curDetailHtml = `
         <div class="flex-1 flex flex-col gap-2.5 overflow-y-auto pr-0.5">
           <div class="flex flex-wrap items-center gap-2.5 bg-[#15181d] border border-[#30363d] rounded-xl px-3.5 py-2.5">
-            <span class="px-3 py-1 rounded-lg text-sm xl:text-base font-black ${curStyle.badge}">${esc(curSlot.session)}</span>
+            <span class="px-3 py-1 rounded-lg text-sm xl:text-base font-black ${curStyle.badge}">${esc(formatSlotLabel(curSlot.session))}</span>
             ${(curSlot.count > 0 || !hasRk) ? `<span class="text-sm font-bold text-[#9ea7b3]">合計 <strong class="tabular-timer text-2xl xl:text-3xl font-black text-[#f0f6fc] mx-0.5">${curSlot.count}</strong>台</span>` : ''}
             ${curSlot.transponder > 0 ? `<span class="text-sm font-bold text-[#9ea7b3]">計測 <strong class="tabular-timer text-xl xl:text-2xl font-black text-[#79c0ff] mx-0.5">${curSlot.transponder}</strong>台</span>` : ''}
             ${curSlot.newEntry > 0 ? `<span class="px-2.5 py-1 rounded-lg bg-[#da3633]/25 border border-[#f85149]/55 text-sm xl:text-base font-black text-[#ff7b72]">新規 ${curSlot.newEntry}名</span>` : ''}
@@ -1142,7 +1162,7 @@
               ${isCur ? '<span class="px-2 py-0.5 rounded-md bg-[#2f81f7] text-white text-xs font-black">現在枠</span>' : ''}
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="px-3 py-0.5 rounded-md text-sm xl:text-base font-black ${style.badge}">${esc(s.session)}</span>
+              <span class="px-3 py-0.5 rounded-md text-sm xl:text-base font-black ${style.badge}">${esc(formatSlotLabel(s.session))}</span>
               ${editHistoryBtnHtml}
               <button onclick="V2.openAddEntryModal(${s.no})" class="px-3 py-1 rounded-lg bg-[#2f81f7] hover:bg-[#388bfd] active:scale-95 text-xs xl:text-sm font-black text-white">＋ 受付</button>
             </div>
@@ -1270,7 +1290,7 @@
         <div class="bg-[#1b1f24] border border-[#2d333b] border-l-4 ${style.border} rounded-xl p-4 space-y-3 ${idx === 0 ? 'ring-1 ring-[#2f81f7]/60' : ''}">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-bold px-2 py-0.5 rounded ${idx === 0 ? 'bg-[#2f81f7] text-white' : 'bg-[#232830] text-[#8b949e]'}">${titles[idx]}</span>
-            <span class="px-2.5 py-0.5 rounded text-xs font-bold ${style.badge}">${esc(s.session)}</span>
+            <span class="px-2.5 py-0.5 rounded text-xs font-bold ${style.badge}">${esc(formatSlotLabel(s.session))}</span>
           </div>
           <div class="flex items-baseline justify-between gap-2">
             <div>
