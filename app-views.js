@@ -1106,7 +1106,8 @@
     if (idx <= 0 || idx >= allSlots.length - 1) return false;
     const prev = allSlots[idx - 1];
     const next = allSlots[idx + 1];
-    if (!prev || !next || prev.period !== slot.period || next.period !== slot.period) return false;
+    // 同じ時間帯で直前がカート枠、かつ直後（午前の最終枠なら昼休み後の午後①を含む）もカート枠ならカート枠化可能
+    if (!prev || !next || prev.period !== slot.period) return false;
     const isKart = (x) => ['カート', '持込カート', 'レンタルカート'].includes(x.session);
     return isKart(prev) && isKart(next);
   }
